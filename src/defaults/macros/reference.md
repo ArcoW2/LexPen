@@ -244,7 +244,17 @@ a parameter `ref $list` is the caller's variable itself.
 ## Built-in functions
 
 `len($s)`, `upper($s)`, `lower($s)`, `trim($s)`, `left($s, n)`, `right($s, n)`, `mid($s, from, n)`,
-`pos($find, $s)`, `replace($s, $from, $to)`.
+`pos($find, $s)`, `replace($s, $from, $to)`, `replaceRegex($s, $pattern, $to)`.
+
+`replaceRegex` replaces every match of a regular expression (as `find ... regex`); case counts. `$1` in `$to` is
+what the first group in `( )` matched, `$2` the second:
+
+```
+set $url = replaceRegex($url, "/authorisations/([0-9a-fA-F]{3})[0-9a-fA-F-]{26,30}([0-9a-fA-F]{3})", "/authorisations/$1...$2")
+# /authorisations/3fa85f64-5717-4562-b3fc-2c963f66afa6 -> /authorisations/3fa...fa6
+```
+
+A backslash in the pattern is written twice in a text: `"\\d+"` is `\d+`.
 
 JSON in a variable: `jsonGet($s, path)`, `jsonRemove($s, path)`, `jsonType($s, path)`, `jsonAppend($s, path, value)`,
 `jsonPrepend($s, path, value)`. A path is keys and list

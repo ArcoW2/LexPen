@@ -376,4 +376,14 @@ public class MacroLangTests
         Assert.Equal("type list", RunJson("type jsonType($j, \"*.iban\")"));
         Assert.Equal("{}", Compact(RunJson("type jsonRemove($j, \"*\")")[5..]));
     }
+
+    [Fact]
+    public void ReplaceRegexReplacesEveryMatchWithItsGroups()
+    {
+        Assert.Equal("type a/authorisations/3fa...fa6/x and /authorisations/ABC...DEF",
+            RunAsk("set $u = \"a/authorisations/3fa85f64-5717-4562-b3fc-2c963f66afa6/x and /authorisations/ABC45678901234567890123456789DEF\"\n" +
+                   "type replaceRegex($u, \"/authorisations/([0-9a-fA-F]{3})[0-9a-fA-F-]{26,30}([0-9a-fA-F]{3})\", \"/authorisations/$1...$2\")", ""));
+        Assert.Equal("type a#b#", RunAsk("type replaceRegex(\"a1b22\", \"\\\\d+\", \"#\")", ""));
+        Assert.StartsWith("error replaceRegex: not a regular expression", RunAsk("type replaceRegex(\"a\", \"(\", \"\")", ""));
+    }
 }

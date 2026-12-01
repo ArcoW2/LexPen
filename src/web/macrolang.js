@@ -20,6 +20,13 @@ const MACRO_BUILTINS = {
   mid: [3, (s, from, n) => s.substr(Math.max(1, wholeNumber(from)) - 1, Math.max(0, wholeNumber(n)))],
   pos: [2, (find, s) => String(s.indexOf(find) + 1)],
   replace: [3, (s, from, to) => from ? s.split(from).join(to) : s],
+  // Every match of a regular expression (JavaScript's), case counts; $1 in `to` is the first group in ( ).
+  replaceregex: [3, (s, pattern, to) => {
+    if (!pattern) return s;
+    let re;
+    try { re = new RegExp(pattern, 'g'); } catch (err) { throw new MacroError(`replaceRegex: not a regular expression (${err.message})`); }
+    return s.replace(re, to);
+  }],
   jsonget: [2, (s, path) => macroJsonGet(s, path)],
   jsonremove: [2, (s, path) => macroJsonRemove(s, path)],
   jsontype: [2, (s, path) => macroJsonType(s, path)],
