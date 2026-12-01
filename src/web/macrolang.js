@@ -372,7 +372,8 @@ function macroStatement(text, line) {
     case 'endswitch': end(); return { k: 'endswitch', line };
     case 'goto': case 'gosub': { const name = label(); end(); return { k: word, name, line, col: first.col }; }
     case 'return': { if (p.at >= tokens.length) return { k: 'return', line }; const value = expr(); end(); return { k: 'return', value, line }; }
-    case 'stop': end(); return { k: 'stop', line };
+    // stop, or stop <text>: ends the macro, the text its message at the end instead of "... ran.".
+    case 'stop': { if (p.at >= tokens.length) return { k: 'stop', line }; const value = joined(); end(); return { k: 'stop', value, line }; }
     case 'set': {
       const v = variable();
       if (tokens[p.at]?.v !== '=') fail('set needs = between the variable and its value');
@@ -763,7 +764,8 @@ function macroArgs(f, args, line, problem) {
 // Runs a program (without errors) against `env`. Resolves to { ok, stopped, reason, error: { line, message } }.
 // env: action(name, args), type(text), moveto(place), find(text, flags) (true when found), replace(from, to, flags),
 // selection(), newDoc(name), show(name), showRecent(), open(path), isOpen(name), sys(name), loadMacro(name),
-// screen(mode, seconds), step(line) (after each step: screen updates, Esc; true to stop). Each may return a promise.
+// screen(mode, seconds), step(line) (after each step: screen updates, Esc; true to stop), endMessage(text) (stop
+// <text>). Each may return a promise.
 // options.pause(info), step by step (3.6): before each line of this macro (not of a macro it uses); true stops.
 // info: line, level (the calls and gosubs it is in), vars() (the frame's and the macro's), found, error, errorText,
 // problem (why the last { program } or { line } was not taken; else null).
@@ -988,7 +990,9 @@ async function runMacro(program, env, options = {}) {
         }
         if (!step.implicit && back.length) { state.level--; return { to: back.pop() }; }   // a gosub inside a procedure
         return { ret: step.value ? (await v(step.value)).s : '' };
-      case 'stop': throw new MacroStop('stop');
+      case 'stop':
+        if (step.value) await env.endMessage?.((await v(step.value)).s);
+        throw new MacroStop('stop');
       case 'set': return setVar(frame, step.name, (await v(step.value)).s, step.type, step.line);
       case 'inc': case 'dec': {
         const cur = getVar(frame, step.name, step.line);

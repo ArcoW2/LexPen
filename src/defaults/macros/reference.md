@@ -122,14 +122,16 @@ file. The same switches as find; `^p` and the other codes of the find bar work i
 
 ### stop
 
-Ends the macro.
+Ends the macro. `stop "Done: " & $count & " items"` ends it with that text as its message at the end, instead of
+"... ran.".
 
 ## Messages
 
 ### message
 
 `message "Nothing found"` shows a text at the bottom of the window, as LexPen's own messages (also in the Messages
-pane). The macro goes on at once.
+pane). The macro goes on at once. While the macro runs, each message goes under the ones before it, the message at
+the end too (the last ones shown).
 
 ### messagebox
 

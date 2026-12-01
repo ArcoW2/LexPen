@@ -130,6 +130,8 @@ const macroEnv = {
   selection() { return macroEditor().cm.getSelection(); },
   // message: as LexPen's own messages (the bottom of the window, the Messages pane); the macro goes on.
   message(text) { toast(text, true); },
+  // stop <text>: the message at the end, instead of "... ran." (playMacro).
+  endMessage(text) { macroPlay.endText = text; },
   // messagebox and ask: the host's question window, modal; the document on screen first, and the time the box is
   // open does not count for the runaway guard. The button used, "" when closed; no buttons: OK.
   async ask(text, buttons) {
@@ -244,7 +246,7 @@ async function playMacro(text, { times = 1, notfound, onerror, screen = 'on', ev
   const program = macroProgram(text, macroContext());
   const error = program.problems.find(p => p.severity === 'error');
   if (error) { toast(`${name} has an error, line ${error.line}: ${error.message}`); return { ok: false, reason: 'invalid', error }; }
-  Object.assign(macroPlay, { running: true, stop: false, mode: screen, every, lastPaint: performance.now(), lastBreak: performance.now(), guardMark: null });
+  Object.assign(macroPlay, { running: true, stop: false, endText: null, mode: screen, every, lastPaint: performance.now(), lastBreak: performance.now(), guardMark: null });
   // The document it works on counts as active (app.js noteActive): previousActive comes back to it, also when it was
   // restored at the start (never activated) or only got the focus as a pane.
   const working = activeTab();
@@ -252,6 +254,7 @@ async function playMacro(text, { times = 1, notfound, onerror, screen = 'on', ev
   document.body.toggleAttribute('data-macro-running', true);
   holdPane('macros', 'playing');   // the floating Macros panel stays with this window meanwhile (plan 22; panechannel.js)
   toast(`${name} runs; Esc stops it.`, true);
+  toast.stack = [];   // the macro's messages above each other, up to its message at the end (app.js toast)
   let result, runs = 0;
   try {
     for (;;) {
@@ -275,7 +278,9 @@ async function playMacro(text, { times = 1, notfound, onerror, screen = 'on', ev
   if (!result.ok) toast(`${name} stopped at line ${result.error.line ?? '?'}: ${result.error.message}`);
   else if (macroPlay.stop) toast(`${name} was stopped (Esc).`, true);
   else if (result.reason === 'notfound') toast(`${name} ended: not found: ${result.detail}`, true);
+  else if (result.reason === 'stop' && macroPlay.endText != null) toast(macroPlay.endText, true);
   else toast(runs > 1 ? `${name} ran ${runs} times.` : `${name} ran.`, true);
+  toast.stack = null;
   updateStatus();
   return result;
 }
@@ -758,7 +763,7 @@ const MACRO_STATEMENT_HINTS = {
   moveto: 'moveto line, column / column n / start / end (a sign: relative)', find: 'find "text" case word regex back',
   replace: 'replace "a" "b" (all)', new: 'new "name": a new document', show: 'show "name" / show recent', open: 'open "path"',
   notfound: 'notfound stop / continue', onerror: 'onerror stop / continue', screen: 'screen on / off / every <seconds>',
-  stop: 'ends the macro', goto: 'goto :label', gosub: 'gosub :label ... return', return: 'back after a gosub; a function\'s value',
+  stop: 'stop, or stop <text>: ends the macro; the text instead of "... ran."', goto: 'goto :label', gosub: 'gosub :label ... return', return: 'back after a gosub; a function\'s value',
   if: 'if <condition> then <step>, or a block up to endif', switch: 'switch <value> case ... endswitch',
   procedure: 'procedure name($a, ref $b) ... endprocedure', function: 'function name($a) ... return <value> ... endfunction',
   global: 'global $name: the macro\'s variable inside a procedure', use: 'use "macro": its procedures and functions',

@@ -109,6 +109,7 @@ public class MacroLangTests
               ask(t, buttons) { out.push(['ask ' + t, ...buttons].join(' | ')); return buttons.length ? answer : 'OK'; },
               type(t) { out.push('type ' + t); },
               action(name) { out.push(name); },
+              endMessage(t) { out.push('end ' + t); },
             };
             const program = macroProgram(text, {});
             const errors = program.problems.filter(p => p.severity === 'error');
@@ -354,5 +355,13 @@ public class MacroLangTests
     {
         Assert.Equal("error jsonAppend: no object at \"data.nope\" to add tag to", RunJson("type jsonAppend($j, \"data.nope.tag\", \"x\")"));
         Assert.StartsWith("error jsonAppend's value: the text is not JSON", RunJson("type jsonAppend($j, \"items\", \"{bad\")"));
+    }
+
+    [Fact]
+    public void StopWithATextGivesItAsTheMessageAtTheEnd()
+    {
+        Assert.Equal("type a\nend Done: 2 items", RunAsk("set $n = 2\ntype \"a\"\nstop \"Done: \" & $n & \" items\"\ntype \"b\"", ""));
+        Assert.Equal("type a", RunAsk("type \"a\"\nstop\ntype \"b\"", ""));
+        Assert.Empty(Program("if 1 = 1 then stop \"x\"\ntype \"b\"").Problems);
     }
 }

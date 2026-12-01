@@ -826,7 +826,7 @@ body[data-zoomed] .mm-zoom { color: var(--accent); }
 
 .mm-toast {
   position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
-  max-width: 70%; padding: 8px 14px; border-radius: 6px;
+  max-width: 70%; padding: 8px 14px; border-radius: 6px; white-space: pre-line;   /* a macro's messages: a line each */
   background: var(--caution); color: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
 }
 /* Confirmations instead of errors. Page background as text color: white on the light theme's blue, dark on the dark theme's. */

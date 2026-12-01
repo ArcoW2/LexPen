@@ -197,10 +197,12 @@ chrome.webview.addEventListener('message', e => {
 });
 
 // Errors and warnings are red; `info` (a confirmation) is blue.
-// `action` ({ label, run }): a button in the message, as Undo.
+// `action` ({ label, run }): a button in the message, as Undo. While toast.stack is a list (a macro runs, macros.js
+// playMacro), each message goes under the ones before it: the last ones shown, each in the Messages pane on its own.
+const TOAST_STACK = 10;   // lines of a macro's messages shown at once
 function toast(message, info, action) {
   logMessage(message, info);
-  ui.toast.textContent = message;
+  ui.toast.textContent = toast.stack ? (toast.stack.push(String(message)), toast.stack.slice(-TOAST_STACK).join('\n')) : message;
   if (action) {
     const b = document.createElement('button');
     b.className = 'mm-toast-action';
