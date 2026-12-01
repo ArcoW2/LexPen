@@ -37,7 +37,7 @@ it does today when the file is saved.
 - **Style**: two columns, Day and Night, each with Normal and Active. Per part: background, text colour, bold,
   italic, underline, size (-3 to +3), and for Active the line on top. Every field can be left empty ("as the rule
   below / LexPen's default"), as the file allows today. The colour fields are the existing `colour` control: a
-  picked `#rrggbb`, or a colour of the app theme (`theme:accent`, the format of PLAN-macro-names-and-tabs.md 3.4),
+  picked `#rrggbb`, or a colour of the app theme (`theme:accent`, the format of executed/PLAN-macro-names-and-tabs.md 3.4),
   chosen from a list of the theme's colour names, the sample in the current theme's colour beside each.
 - **Sample**: per column a tab drawn with that style, normal and active, on that mode's tab bar background (the
   drawing of themecolours.js tabHtml, reused).

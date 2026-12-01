@@ -1075,8 +1075,16 @@ sealed class MainForm : Form
             case "macroNewest":
                 return MacroStore.Newest(AppHost.DataDir);
 
-            case "macroRename":
-                return MacroStore.Rename(AppHost.DataDir, Arg("from"), Arg("to"));
+            case "macroRename":   // null when done, else why not; as a file rename, so a tab showing it follows
+            {
+                var (why, source, target) = MacroStore.RenameFiles(AppHost.DataDir, Arg("from"), Arg("to"));
+                if (why is not null) return why;
+                app.Rename(source!, Path.GetFileName(target!));
+                return null;
+            }
+
+            case "macroFolder":   // a tab's file is a macro when it is a .lpm here (its name: macroNameOf in macros.js)
+                return MacroStore.Dir(AppHost.DataDir);
 
             case "macroDelete":
                 MacroStore.Delete(AppHost.DataDir, Arg("name"));

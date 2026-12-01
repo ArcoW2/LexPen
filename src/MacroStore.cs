@@ -14,20 +14,50 @@ static class MacroStore
 
     public static string Dir(string dataDir) => Path.Combine(dataDir, Folder);
 
-    /// <summary>The file of a macro; null when the name cannot be a file name.</summary>
-    public static string? PathOf(string dataDir, string name) =>
-        Refusal(name) is null ? Path.Combine(Dir(dataDir), name + Extension) : null;
-
-    /// <summary>Why a name cannot be a macro's, or null.</summary>
-    public static string? Refusal(string name)
+    /// <summary>The file of a macro: its name encoded (FileName), or a file there whose name reads as it (one copied
+    /// in by hand, "50% off.lpm"); null when the name cannot be a macro's.</summary>
+    public static string? PathOf(string dataDir, string name)
     {
-        if (string.IsNullOrWhiteSpace(name)) return "a macro needs a name";
-        if (name != name.Trim()) return "a name does not start or end with a space";
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return "a name cannot hold \\ / : * ? \" < > |";
-        if (name.StartsWith('~') || name.StartsWith('.')) return "a name does not start with ~ or .";
-        if (name.EndsWith('.')) return "a name does not end with a dot";
-        return null;
+        if (Refusal(name) is not null) return null;
+        var dir = Dir(dataDir);
+        var path = Path.Combine(dir, FileName(name) + Extension);
+        if (File.Exists(path) || !Directory.Exists(dir)) return path;
+        return Directory.EnumerateFiles(dir, "*" + Extension)
+            .FirstOrDefault(f => string.Equals(NameOf(Path.GetFileNameWithoutExtension(f)), name, StringComparison.OrdinalIgnoreCase)) ?? path;
     }
+
+    /// <summary>Why a name cannot be a macro's, or null: only an empty one (every character is stored, FileName).</summary>
+    public static string? Refusal(string name) => string.IsNullOrWhiteSpace(name) ? "a macro needs a name" : null;
+
+    static readonly string[] DeviceNames = ["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(n => new[] { "COM" + n, "LPT" + n })];
+
+    /// <summary>
+    /// A macro's name as a file name (without .lpm; docs/plans/executed/PLAN-macro-names-and-tabs.md 3.1): what a file name
+    /// cannot hold as %XX (two hex digits): \ / : * ? " &lt; &gt; |, the control characters and % itself; also a leading
+    /// . ~ or space, a trailing . or space, and the first letter of a Windows device name (CON, CON.txt).
+    /// </summary>
+    public static string FileName(string name)
+    {
+        static string Hex(char c) => "%" + ((int)c).ToString("X2");
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new System.Text.StringBuilder();
+        for (var i = 0; i < name.Length; i++)
+        {
+            var c = name[i];
+            var encode = c == '%' || c < ' ' || Array.IndexOf(invalid, c) >= 0
+                || (i == 0 && (c is '.' or '~' or ' '))
+                || (i == name.Length - 1 && (c is '.' or ' '));
+            sb.Append(encode ? Hex(c) : c.ToString());
+        }
+        var stem = name.Split('.')[0];
+        if (DeviceNames.Contains(stem, StringComparer.OrdinalIgnoreCase) && sb[0] != '%') sb.Remove(0, 1).Insert(0, Hex(name[0]));
+        return sb.ToString();
+    }
+
+    /// <summary>A macro's name from its file name (without .lpm): every %XX one character; a % without two hex digits
+    /// after it stays as it is (a file copied in by hand lists under its own name).</summary>
+    public static string NameOf(string fileName) =>
+        System.Text.RegularExpressions.Regex.Replace(fileName, "%([0-9A-Fa-f]{2})", m => ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
 
     /// <summary>The macros, by name.</summary>
     public static List<string> List(string dataDir)
@@ -35,7 +65,7 @@ static class MacroStore
         var dir = Dir(dataDir);
         if (!Directory.Exists(dir)) return [];
         return Directory.EnumerateFiles(dir, "*" + Extension).Select(Path.GetFileNameWithoutExtension).OfType<string>()
-            .Where(n => Refusal(n) is null).Order(StringComparer.OrdinalIgnoreCase).ToList();
+            .Where(f => f != Last).Select(NameOf).Where(n => Refusal(n) is null).Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>The name a new recording gets: "Macro N", N the lowest number no macro has.</summary>
@@ -83,13 +113,22 @@ static class MacroStore
     /// <summary>A macro under another name; null when done, else why not.</summary>
     public static string? Rename(string dataDir, string from, string to)
     {
-        if (Refusal(to) is string why) return why;
-        var source = PathOf(dataDir, from);
-        if (source is null || !File.Exists(source)) return $"there is no macro \"{from}\"";
-        var target = PathOf(dataDir, to)!;
-        if (File.Exists(target) && !string.Equals(source, target, StringComparison.OrdinalIgnoreCase)) return $"a macro \"{to}\" exists already";
-        File.Move(source, target, overwrite: true);
+        var (why, source, target) = RenameFiles(dataDir, from, to);
+        if (why is not null) return why;
+        File.Move(source!, target!, overwrite: true);
         return null;
+    }
+
+    /// <summary>The files of a rename (from, to), or why it cannot be. The host renames them as any file (AppHost.Rename),
+    /// so a tab showing the macro follows.</summary>
+    public static (string? Why, string? From, string? To) RenameFiles(string dataDir, string from, string to)
+    {
+        if (Refusal(to) is string why) return (why, null, null);
+        var source = PathOf(dataDir, from);
+        if (source is null || !File.Exists(source)) return ($"there is no macro \"{from}\"", null, null);
+        var target = PathOf(dataDir, to)!;
+        if (File.Exists(target) && !string.Equals(source, target, StringComparison.OrdinalIgnoreCase)) return ($"a macro \"{to}\" exists already", null, null);
+        return (null, source, target);
     }
 
     public static void Delete(string dataDir, string name)

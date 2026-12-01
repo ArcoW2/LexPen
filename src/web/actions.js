@@ -166,7 +166,7 @@ appAction('print', { title: 'Print...', hint: 'The document on paper or as a PDF
 appAction('revertToSaved', { title: 'Revert to saved', hint: 'The file as it is on disk; Ctrl+Z gives your changes back', group: 'files',
   enabled: () => canRevert(activeDoc()), run: () => revertDoc(activeDoc()) });
 appAction('file.rename', { title: 'Rename...', hint: "Rename this tab's file on disk; its tabs follow, also in other windows (in the folder pane: F2 on a file or folder)", group: 'files',
-  enabled: () => !!activeDoc()?.path, run: () => renameFile(activeDoc().path) });
+  enabled: () => !!activeDoc()?.path && macroNameOf(activeDoc().path) === null, run: () => renameFile(activeDoc().path) });   // a macro: Give name in Macros
 // Copy name to Windows clipboard (plan 37, app.js pathPart): a part of the active document's path, or of the path given
 // (the folder pane's and a tab's menus).
 appAction('file.copy', { title: 'Copy name to Windows clipboard', hint: "A part of the file's name: Filename, Filename.ext, Path, Path and filename.ext, or the last two relative to the folder pane's root", group: 'files',

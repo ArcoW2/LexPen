@@ -23,13 +23,47 @@ public class MacroStoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", "a macro needs a name")]
-    [InlineData(" tidy", "a name does not start or end with a space")]
-    [InlineData("a/b", "a name cannot hold")]
-    [InlineData("a:b", "a name cannot hold")]
-    [InlineData("~mine", "a name does not start with ~ or .")]
-    [InlineData("name.", "a name does not end with a dot")]
-    public void NamesRefused(string name, string why) => Assert.StartsWith(why, MacroStore.Refusal(name));
+    [InlineData("")]
+    [InlineData("   ")]
+    public void OnlyAnEmptyNameIsRefused(string name) => Assert.Equal("a macro needs a name", MacroStore.Refusal(name));
+
+    // Every other name is stored: what a file name cannot hold as %XX (docs/plans/PLAN-macro-names-and-tabs.md 3.1).
+    [Theory]
+    [InlineData("tidy", "tidy")]
+    [InlineData("Copy: a/b", "Copy%3A a%2Fb")]
+    [InlineData("50%", "50%25")]
+    [InlineData(".hidden", "%2Ehidden")]
+    [InlineData("name.", "name%2E")]
+    [InlineData(" padded ", "%20padded%20")]
+    [InlineData("CON", "%43ON")]
+    [InlineData("con.txt", "%63on.txt")]
+    [InlineData("COM1", "%43OM1")]
+    [InlineData("Console", "Console")]
+    [InlineData("~x", "%7Ex")]
+    [InlineData("a*b?\"<>|\\", "a%2Ab%3F%22%3C%3E%7C%5C")]
+    public void ANameAsAFileNameAndBack(string name, string file)
+    {
+        Assert.Equal(file, MacroStore.FileName(name));
+        Assert.Equal(name, MacroStore.NameOf(file));
+        Assert.Equal(-1, file.IndexOfAny(Path.GetInvalidFileNameChars()));
+    }
+
+    [Fact]
+    public void APercentWithoutTwoHexDigitsInAFileNameStaysAsItIs() => Assert.Equal("50% off %G1", MacroStore.NameOf("50% off %G1"));
+
+    [Fact]
+    public void ANameWithSignsIsWrittenListedRenamedAndRead()
+    {
+        MacroStore.Write(dir, "Totals: 2026/Q1", "stop");
+        Assert.True(File.Exists(Path.Combine(dir, "macros", "Totals%3A 2026%2FQ1.lpm")));
+        File.WriteAllText(Path.Combine(dir, "macros", "50% off.lpm"), "stop");   // copied in by hand
+        Assert.Equal(["50% off", "Totals: 2026/Q1"], MacroStore.List(dir));
+        Assert.Equal("stop", MacroStore.Read(dir, "50% off"));   // its own file, not 50%25 off.lpm
+        Assert.Null(MacroStore.Rename(dir, "Totals: 2026/Q1", "Q1 <done>"));
+        Assert.Equal("stop", MacroStore.Read(dir, "Q1 <done>"));
+        Assert.Equal(["50% off", "Q1 <done>"], MacroStore.List(dir));
+        Assert.StartsWith("a macro \"50% off\" exists", MacroStore.Rename(dir, "Q1 <done>", "50% off"));
+    }
 
     // Manage > Key...: the key at the end of your keys.json, its comments kept; made when there is none.
     [Fact]

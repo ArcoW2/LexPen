@@ -473,8 +473,20 @@ function showLineEndList() {
     label, plain: true, checked: () => doc.eol === EOLS[kind] && !doc.mixed, run: () => setLineEnd(doc, EOLS[kind]),
   })), r.left, r.top);
 }
-// label: a compare's saved text; draftName: a draft's name (Rename draft), else its id (edit3).
-const docName = doc => doc.label ?? (doc.path ? nameOf(doc.path) : doc.draftName || doc.draft);
+// label: a compare's saved text; draftName: a draft's name (Rename draft), else its id (edit3). A macro's file: its
+// name as typed, with .lpm (macros.js macroNameOf; docs/plans/executed/PLAN-macro-names-and-tabs.md 3.3).
+const docName = doc => doc.label ?? (doc.path ? macroFileName(doc.path) ?? nameOf(doc.path) : doc.draftName || doc.draft);
+
+// A macro: a .lpm in the macros folder (the host's, MacroStore.Dir); its file name is its name with what a file name
+// cannot hold as %XX (MacroStore.FileName). Its name decoded, or null for any other file.
+let macroFolder = null;
+host('macroFolder').then(dir => { macroFolder = dir; refreshTabs(); showDocName(); }).catch(() => {});
+function macroNameOf(path) {
+  const at = path?.lastIndexOf('\\') ?? -1;
+  if (!macroFolder || at < 0 || !/\.lpm$/i.test(path) || !samePath(path.slice(0, at), macroFolder.replace(/\\+$/, ''))) return null;
+  return path.slice(at + 1, -4).replace(/%([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+const macroFileName = path => { const name = macroNameOf(path); return name === null ? null : name + '.lpm'; };
 const changed = doc => doc.dirty || doc.draftChanged;
 
 function makeDoc({ path = null, draft = null, text = '', encoding = 'UTF-8' }) {
@@ -1700,7 +1712,7 @@ function showTabMenu(pane, tab, e) {
     ui.tabMenu.querySelector('[data-cmd=tabShowInTree]').hidden = !tab.doc.path;
     ui.tabMenu.querySelector('.mm-copy-name').disabled = !tab.doc.path;   // a draft never saved: greyed out
     copyNameFor = () => copyNameItems(tab.doc.path, false);
-    ui.tabMenu.querySelector('[data-cmd=tabRename]').hidden = !tab.doc.path;
+    ui.tabMenu.querySelector('[data-cmd=tabRename]').hidden = !tab.doc.path || macroNameOf(tab.doc.path) !== null;   // a macro: Give name in Macros
     ui.tabMenu.querySelector('[data-cmd=tabRenameDraft]').hidden = !tab.doc.draft;
     ui.tabMenu.querySelector('[data-cmd=tabRevert]').hidden = !canRevert(tab.doc);
     const other = panes[1 - index].active;   // the compare (compare.js)
@@ -1777,9 +1789,27 @@ function setTabColours(text) {
       } catch (e) { return problems.push(`rule ${n + 1}: ${e.message}`); }
     }
     if (!tests.length) return problems.push(`rule ${n + 1}: no match or regex`);
+    tabThemeColours(rule, n, problems);
     tabRules.push({ tests, rule, label: [rule.match, rule.regex].filter(Boolean).join(' / ') });
   });
   if (problems.length) toast('tab-colours.json: ' + problems.join('; '));
+}
+
+// A colour "theme:<name>" (background, color, line): a colour of the app theme as the theme files name it (accent,
+// bgBar), set as its variable (var(--bg-bar)), so the tab follows a theme switch. An unknown name: a problem, the
+// value left out (docs/plans/executed/PLAN-macro-names-and-tabs.md 3.4).
+function tabThemeColours(rule, n, problems) {
+  const root = getComputedStyle(document.documentElement);
+  for (const mode of ['light', 'dark']) for (const style of [rule?.[mode], rule?.[mode]?.active]) {
+    if (!style || typeof style !== 'object') continue;
+    for (const key of ['background', 'color', 'line']) {
+      const m = /^theme:\s*([a-zA-Z]+)$/.exec(String(style[key] ?? '').trim());
+      if (!m) continue;
+      const name = '--' + m[1].replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+      if (root.getPropertyValue(name).trim()) style[key] = `var(${name})`;
+      else { problems.push(`rule ${n + 1}: "${m[1]}" is not a theme colour`); delete style[key]; }
+    }
+  }
 }
 
 // A wildcard pattern as a test on (path, name): the whole name, or the whole path when the pattern
@@ -5050,27 +5080,50 @@ async function deleteEntry(path) {
 // `placeholder`: the hint in the empty field (a project name: a number when left empty).
 // select: the part of the value selected, [from, to] (from == to: only the caret there); default all of it.
 // lines: a text that may have line breaks (a ribbon button's label): Shift+Enter makes one, Enter is OK.
-function askName(title, value, placeholder = 'Empty: a number', select = [0, value.length], lines = false) {
+// check: on OK, with the text; a reason (it may be a promise) keeps the dialog open with the reason under the field.
+// The field has the keyboard: asked from a floating pane, this window comes to the front first.
+function askName(title, value, placeholder = 'Empty: a number', select = [0, value.length], lines = false, check = null) {
   const dialog = $('.mm-name-dialog'), one = dialog.querySelector('.mm-name-input'), more = dialog.querySelector('.mm-name-text');
-  const input = lines ? more : one;
+  const input = lines ? more : one, why = dialog.querySelector('.mm-name-why');
   one.hidden = lines;
   more.hidden = !lines;
+  why.hidden = true;
+  askName.check = check;
   dialog.querySelector('.mm-name-label').textContent = title + (lines ? ' (Shift+Enter: a new line)' : '');
   input.placeholder = placeholder;
   input.value = value;
   dialog.returnValue = '';
+  if (!document.hasFocus()) host('activate').catch(() => {});
   dialog.showModal();
+  input.focus();
   input.setSelectionRange(...select);
   return new Promise(resolve => {
     dialog.addEventListener('close', () => {
+      askName.check = null;
       resolve(dialog.returnValue === 'ok' ? input.value.trim() : null);
       focusPane(panes[state.activePane]);
     }, { once: true });
   });
 }
+// OK: closed, or kept open with the reason the check gives.
+async function askNameOk() {
+  const dialog = $('.mm-name-dialog'), input = [...dialog.querySelectorAll('.mm-name-input, .mm-name-text')].find(el => !el.hidden);
+  const why = dialog.querySelector('.mm-name-why'), reason = askName.check ? await askName.check(input.value.trim()) : null;
+  if (!dialog.open) return;
+  if (!reason) return dialog.close('ok');
+  why.textContent = reason;
+  why.hidden = false;
+  input.focus();
+}
+$('.mm-name-dialog form').addEventListener('submit', e => {
+  if (!askName.check || e.submitter?.value === 'cancel') return;
+  e.preventDefault();
+  askNameOk();
+});
+$('.mm-name-dialog').addEventListener('input', () => { $('.mm-name-dialog .mm-name-why').hidden = true; });   // typed on: the reason goes
 $('.mm-name-dialog .mm-name-cancel').addEventListener('click', () => $('.mm-name-dialog').close('cancel'));
 $('.mm-name-dialog .mm-name-text').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('.mm-name-dialog').close('ok'); }   // Shift+Enter: the line break
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askNameOk(); }   // Shift+Enter: the line break
 });
 
 // A dialog of this page (a name asked, Customize, ...) under one of LexPen's floating windows (F1 and the other panes

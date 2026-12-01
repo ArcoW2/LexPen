@@ -11,6 +11,8 @@
 //   size ("+2", "-1": pixels larger or smaller, -3 to +3; the tab keeps its height).
 //   "active": the style while the tab is the active one (what it leaves out comes from the
 //   normal style); "line" in it: the colour of the bar on top of the active tab.
+// A colour (background, color, line) may be one of the app theme's: "theme:accent", "theme:bgBar",
+//   any name of Theme colours...; it follows a theme switch.
 // A draft (not saved as a file yet) is matched by the name on its tab: edit1, edit2, ...
 [
   // Markdown: yellow

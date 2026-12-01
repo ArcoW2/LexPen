@@ -304,6 +304,7 @@ body[data-show-eol] .CodeMirror[data-eol=cr] .CodeMirror-line:not(.mm-last-line)
 .mm-name-dialog .mm-name-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
 .mm-name-dialog textarea { display: block; resize: none; text-align: left; }   /* a label with lines (askName lines) */
 .mm-name-dialog [hidden] { display: none; }
+.mm-name-dialog .mm-name-why { margin-top: 6px; color: var(--caution); }   /* why the name cannot be (askName check) */
 /* Macros > Manage (macros.js) */
 /* A macro's window and Manage (macros.js, plan 36): not modal, over the window at its right, moved by its title. */
 /* A macro's mistakes as you type (macros.js): underlined, their line numbers marked; the message as a tooltip. */

@@ -368,12 +368,18 @@ async function stepStoredMacro(name) {
   return stepThisMacro('over');
 }
 
-async function newMacro() {
-  const name = await askName('Name of the new macro', '', '');
-  if (!name) return;
+// A name for a macro, checked while its dialog is open (askName): why not, or null. `own`: its name now (a rename).
+async function macroNameCheck(name, own) {
   const why = await host('macroNameRefusal', { name });
-  if (why) return toast(`${why[0].toUpperCase()}${why.slice(1)}.`, true);
-  if ((await loadMacroNames()).some(n => n.toLowerCase() === name.toLowerCase())) return toast(`A macro "${name}" exists already.`, true);
+  if (why) return `${why[0].toUpperCase()}${why.slice(1)}.`;
+  if (name.toLowerCase() !== own?.toLowerCase() && (await loadMacroNames()).some(n => n.toLowerCase() === name.toLowerCase()))
+    return `A macro "${name}" exists already.`;
+  return null;
+}
+
+async function newMacro() {
+  const name = await askName('Name of the new macro', '', '', [0, 0], false, n => macroNameCheck(n));
+  if (!name) return;
   await host('macroWrite', { name, text: '# ' + name + '\n' });
   await loadMacroNames();
   await openMacro(name);
@@ -381,13 +387,12 @@ async function newMacro() {
 
 // Gives the new name, or null.
 async function renameMacro(name) {
-  const to = await askName(`New name of macro ${name}`, name, '');
+  const to = await askName(`New name of macro ${name}`, name, '', undefined, false, n => macroNameCheck(n, name));
   if (!to || to === name) return null;
-  const why = await host('macroNameRefusal', { name: to });
-  if (why) { toast(`${why[0].toUpperCase()}${why.slice(1)}.`, true); return null; }
-  // As a file rename (app.js): a tab showing it follows.
-  try { await host('rename', { path: await macroFile(name), name: to + '.lpm' }); }
-  catch (e) { toast(e.message); return null; }
+  // As a file rename (AppHost.Rename; the file name encoded, MacroStore.FileName): a tab showing it follows.
+  let why;
+  try { why = await host('macroRename', { from: name, to }); } catch (e) { why = e.message; }
+  if (why) { toast(`${why[0].toUpperCase()}${why.slice(1)}${/[.!?]$/.test(why) ? '' : '.'}`); return null; }
   if (macroStore.current === name) macroStore.current = to;
   await loadMacroNames();
   return to;

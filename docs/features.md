@@ -864,7 +864,10 @@ which ends a while after the last preview).
   tell what happened and where the cursor is; every switch has its on and off (`wrap.on`, `wrap.off`). `show`,
   `new` and `show recent` move between documents, to collect text in one from another. A line ending in `\` goes on
   on the next.
-- **Stored by name** in `macros\` of the data folder, each until you delete it. A click on one in View > Macros
+- **Stored by name** in `macros\` of the data folder, each until you delete it. A name may hold any character
+  (`Totals: 2026/Q1`): what a file name cannot hold is written as `%XX` in the file name, and the tab shows the name
+  as typed (`Totals: 2026/Q1.lpm`; renamed from the Macros window, not the tab). New and give name keep their dialog
+  open with the reason when a name cannot be (empty, or taken). A click on one in View > Macros
   opens its window (not modal: the editor goes on working), its buttons on one row: Play (once, X times, to the end
   of the file, step by step), Edit (continue recording: recorded steps added to its end; edit; give name; key, in
   your keys.json) and Delete. Manage... is the same window with the list of macros, and New (macro, recording).
