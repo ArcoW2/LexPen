@@ -317,4 +317,42 @@ public class MacroLangTests
     {
         Assert.StartsWith("error jsonGet: the text is not JSON", RunAsk("type jsonGet(\"{a\", \"a\")", ""));
     }
+
+    // The keys of the object at `path` in the typed JSON, in order.
+    static string Keys(string typed, string path = "")
+    {
+        var e = JsonDocument.Parse(typed[5..]).RootElement;
+        foreach (var step in path.Split('.', StringSplitOptions.RemoveEmptyEntries))
+            e = e.ValueKind == JsonValueKind.Array ? e[int.Parse(step)] : e.GetProperty(step);
+        return string.Join(",", e.EnumerateObject().Select(p => p.Name));
+    }
+
+    [Fact]
+    public void JsonAppendAndPrependAddAKeyAtTheBottomOrTheTop()
+    {
+        Assert.Equal("data,items,_links,status", Keys(RunJson("type jsonAppend($j, \"status\", \"checked\")")));
+        Assert.Equal("status,data,items,_links", Keys(RunJson("type jsonPrepend($j, \"status\", \"checked\")")));
+        Assert.Equal("type checked", RunJson("type jsonGet(jsonAppend($j, \"status\", \"checked\"), \"status\")"));
+        Assert.Equal("tag,amount,_links", Keys(RunJson("type jsonPrepend($j, \"items.0.tag\", \"first\")"), "items.0"));
+        Assert.Equal("_links,amount", Keys(RunJson("type jsonAppend($j, \"items.0.amount\", \"1\")"), "items.0"));
+        Assert.Equal("type 1", RunJson("type jsonGet(jsonAppend($j, \"items.0.amount\", \"1\"), \"items.0.amount\")"));
+    }
+
+    [Fact]
+    public void JsonAppendThroughAListAddsToEveryRecordAndToAListAddsAnItem()
+    {
+        Assert.Equal("""[["items.0.seen","yes"],["items.1.seen","yes"],["items.2.seen","yes"]]""",
+            Compact(RunJson("type jsonGet(jsonAppend($j, \"items.seen\", \"yes\"), \"items.seen\")")[5..]));
+        Assert.Equal("""[{"amount":12.5,"_links":1},{"amount":"8.00"},{"name":"c"},{"amount":1}]""",
+            Compact(RunJson("type jsonGet(jsonAppend($j, \"items\", \"{\\\"amount\\\": 1}\"), \"items\")")[5..]));
+        Assert.Equal("""[{"amount":1},{"amount":12.5,"_links":1},{"amount":"8.00"},{"name":"c"}]""",
+            Compact(RunJson("type jsonGet(jsonPrepend($j, \"items\", \"{\\\"amount\\\": 1}\"), \"items\")")[5..]));
+    }
+
+    [Fact]
+    public void JsonAppendWithNoObjectToAddToStopsTheMacro()
+    {
+        Assert.Equal("error jsonAppend: no object at \"data.nope\" to add tag to", RunJson("type jsonAppend($j, \"data.nope.tag\", \"x\")"));
+        Assert.StartsWith("error jsonAppend's value: the text is not JSON", RunJson("type jsonAppend($j, \"items\", \"{bad\")"));
+    }
 }

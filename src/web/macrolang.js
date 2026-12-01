@@ -23,9 +23,11 @@ const MACRO_BUILTINS = {
   jsonget: [2, (s, path) => macroJsonGet(s, path)],
   jsonremove: [2, (s, path) => macroJsonRemove(s, path)],
   jsontype: [2, (s, path) => macroJsonType(s, path)],
+  jsonappend: [3, (s, path, value) => macroJsonAdd(s, path, value, false, 'jsonAppend')],
+  jsonprepend: [3, (s, path, value) => macroJsonAdd(s, path, value, true, 'jsonPrepend')],
 };
 
-// ---------- JSON (jsonGet, jsonRemove, jsonType) ----------
+// ---------- JSON (jsonGet, jsonRemove, jsonType, jsonAppend, jsonPrepend) ----------
 // A path is keys and list numbers between dots ("items.0.amount", counted from 0). A key that meets a list goes into
 // every record of it: jsonGet then gives [[full path, value], ...], jsonRemove removes it from each.
 const macroJsonParse = (s, fn) => {
@@ -65,6 +67,32 @@ function macroJsonType(s, path) {
   if (!found.length) return '';
   const v = found[0].value;
   return v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
+}
+// jsonAppend (at the bottom) and jsonPrepend (at the top): a path to a list adds the value as an item of it; else the
+// path's last key is added to the object before it (to every record when that is a list), a key already there moved
+// with its new value. A value starting with { or [ is JSON, any other a text.
+function macroJsonAdd(s, path, value, top, fn) {
+  const root = macroJsonParse(s, fn), steps = macroJsonSteps(path);
+  if (!steps.length) throw new MacroError(`${fn}: give the path of the key or the list to add to`);
+  const add = /^\s*[[{]/.test(value) ? macroJsonParse(value, `${fn}'s value`) : value;
+  const copy = () => typeof add === 'string' ? add : JSON.parse(JSON.stringify(add));
+  const full = macroJsonWalk(root, steps);
+  if (!full.spread && full.found.length === 1 && Array.isArray(full.found[0].value)) {
+    const list = full.found[0].value;
+    if (top) list.unshift(copy()); else list.push(copy());
+    return JSON.stringify(root, null, 2);
+  }
+  const key = steps.at(-1), isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const targets = macroJsonWalk(root, steps.slice(0, -1)).found.flatMap(f => Array.isArray(f.value) ? f.value.filter(isObject) : isObject(f.value) ? [f.value] : []);
+  if (!targets.length) throw new MacroError(`${fn}: no object at "${steps.slice(0, -1).join('.')}" to add ${key} to`);
+  for (const t of targets) {
+    if (!top) { delete t[key]; t[key] = copy(); continue; }
+    const rest = Object.entries(t).filter(([k]) => k !== key);
+    for (const k of Object.keys(t)) delete t[k];
+    t[key] = copy();
+    for (const [k, v] of rest) t[k] = v;
+  }
+  return JSON.stringify(root, null, 2);
 }
 function macroJsonRemove(s, path) {
   const root = macroJsonParse(s, 'jsonRemove'), steps = macroJsonSteps(path);

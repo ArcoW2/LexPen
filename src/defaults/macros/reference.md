@@ -244,7 +244,8 @@ a parameter `ref $list` is the caller's variable itself.
 `len($s)`, `upper($s)`, `lower($s)`, `trim($s)`, `left($s, n)`, `right($s, n)`, `mid($s, from, n)`,
 `pos($find, $s)`, `replace($s, $from, $to)`.
 
-JSON in a variable: `jsonGet($s, path)`, `jsonRemove($s, path)`, `jsonType($s, path)`. A path is keys and list
+JSON in a variable: `jsonGet($s, path)`, `jsonRemove($s, path)`, `jsonType($s, path)`, `jsonAppend($s, path, value)`,
+`jsonPrepend($s, path, value)`. A path is keys and list
 numbers between dots, a list counted from 0: `"data.iban"`, `"items.0.amount"`. A key that meets a list goes into
 every record of that list. A text that is not JSON stops the macro with an error.
 
@@ -297,6 +298,22 @@ set $result = jsonRemove($responseBody, "items._links")
 # _links out of each record of items
 set $result = jsonRemove($responseBody, "items.0")
 # the first record out of items
+```
+
+`jsonAppend($s, path, value)` adds at the bottom, `jsonPrepend($s, path, value)` at the top. The path's last key is
+added to the object before it; a key already there gets the new value and moves. A path through a list adds the key
+to every record. A path that is a list adds the value as an item of the list. A value starting with `{` or `[` is
+added as JSON, any other as a text. No object to add the key to stops the macro with an error.
+
+```
+set $j = jsonAppend($j, "status", "checked")
+# "status": "checked" as the last key at the top
+set $j = jsonPrepend($j, "items.0.tag", "first")
+# "tag": "first" as the first key of the first record
+set $j = jsonAppend($j, "items.seen", "yes")
+# "seen": "yes" at the bottom of every record of items
+set $j = jsonAppend($j, "items", "{\"amount\": 1}")
+# a record at the end of items; jsonPrepend puts it first
 ```
 
 The JSON comes back indented by 2 spaces. A number is written as JavaScript writes it: `1.50` becomes `1.5`, and a
