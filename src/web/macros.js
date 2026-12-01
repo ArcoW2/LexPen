@@ -1146,11 +1146,11 @@ async function fillMacroDebugPanel(info) {
     sys.push(['$$' + (MACRO_SYSTEM_NAMES[n] ?? n), typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v ?? '')]);
   }
   const before = macroDebug.before ?? new Map(), now = new Map();
-  const table = (title, rows) => ({ title, rows: rows.map(([name, value]) => {
+  const table = (title, rows, fill = false) => ({ title, fill, rows: rows.map(([name, value]) => {
     now.set(name, value);
     return { name, value: String(value ?? ''), changed: before.has(name) ? before.get(name) !== value : !!macroDebug.before };
   }) });
-  macroDebug.view = { where: `Line ${info.line}`, running: false, ended: false, tables: [table('Variables', own), table('System variables', sys)] };
+  macroDebug.view = { where: `Line ${info.line}`, running: false, ended: false, tables: [table('System variables', sys), table('Variables', own, true)] };   // the short ones first; the macro's the rest of the width
   macroDebug.before = now;
   tellStepPanes();
 }

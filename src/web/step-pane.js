@@ -12,8 +12,9 @@ paneHandlers.step = ({ where, running, ended, tables, titles }) => {
     b.disabled = running || ended && b.dataset.how === 'stop';   // ended: Step, Step into and Continue start it again
     b.title = titles?.[b.dataset.how] ?? '';
   }
-  sp.vars.replaceChildren(...tables.map(({ title, rows }) => {
-    const t = document.createElement('table'), head = t.insertRow().insertCell();
+  sp.vars.replaceChildren(...tables.map(({ title, rows, fill }) => {
+    const box = Object.assign(document.createElement('div'), { className: fill ? 'sp-fill' : '' });
+    const t = box.appendChild(document.createElement('table')), head = t.insertRow().insertCell();
     head.colSpan = 2;
     head.className = 'sp-head';
     head.textContent = title;
@@ -24,7 +25,7 @@ paneHandlers.step = ({ where, running, ended, tables, titles }) => {
       r.insertCell().textContent = name;
       Object.assign(r.insertCell(), { textContent: value === '' ? '""' : value, title: value });
     }
-    return t;
+    return box;
   }));
 };
 

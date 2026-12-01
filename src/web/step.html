@@ -17,6 +17,11 @@
   table { border-collapse: collapse; max-width: 100%; }
   td { padding: 1px 8px 1px 0; vertical-align: top; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
   td:first-child { font-family: var(--editor-font, Consolas, monospace); }
+  /* The macro's variables: the width the other table leaves (below it when less than 30ch is left), a value cut off
+     only at the pane's edge (its title has it whole). */
+  .sp-fill { flex: 1 1 30ch; min-width: 30ch; }
+  .sp-fill table { width: 100%; }
+  .sp-fill td + td { max-width: 0; width: 100%; }
   .sp-head { font-weight: 600; color: var(--fg-dim); padding-top: 2px; }
   .sp-none { color: var(--fg-dim); font-style: italic; }
   .sp-changed td { color: var(--accent); }
