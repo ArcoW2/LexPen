@@ -265,4 +265,56 @@ public class MacroLangTests
         Assert.Equal("p1 | type a | p2 | p2 !nothing runs after line 9 in the macro | type b | p3 | type c",
             RunStepped(Abc, "(i, n) => n === 2 ? next(9) : null"));
     }
+
+    // jsonGet, jsonRemove, jsonType on $j, this JSON; the run's typed text (RunAsk).
+    const string Bank = """{"data":{"iban":"NL01","_links":{"self":"x"}},"items":[{"amount":12.5,"_links":1},{"amount":"8.00"},{"name":"c"}],"_links":{"next":"y"}}""";
+    static string RunJson(string lines) => RunAsk("set $j = \"" + Bank.Replace("\"", "\\\"") + "\"\n" + lines, "");
+    static string Compact(string json) => JsonSerializer.Serialize(JsonDocument.Parse(json).RootElement);
+
+    [Fact]
+    public void JsonGetGivesTheValueAtAPathWithListNumbers()
+    {
+        Assert.Equal("type NL01", RunJson("type jsonGet($j, \"data.iban\")"));
+        Assert.Equal("type 12.5", RunJson("type jsonGet($j, \"items.0.amount\")"));
+        Assert.Equal("type 8.00", RunJson("type jsonGet($j, \"items.1.amount\")"));
+        Assert.Equal("type <>", RunJson("type \"<\" & jsonGet($j, \"items.2.amount\") & jsonGet($j, \"items.9\") & jsonGet($j, \"nope\") & \">\""));
+        Assert.Equal("""{"self":"x"}""", Compact(RunJson("type jsonGet($j, \"data._links\")")[5..]));
+    }
+
+    [Fact]
+    public void JsonGetThroughAListGivesEachFullPathWithItsValue()
+    {
+        Assert.Equal("""[["items.0.amount",12.5],["items.1.amount","8.00"]]""", Compact(RunJson("type jsonget($j, \"items.amount\")")[5..]));
+        var nested = RunAsk("set $j = \"{\\\"o\\\":[{\\\"l\\\":[{\\\"p\\\":1},{\\\"p\\\":2}]},{\\\"l\\\":[{\\\"p\\\":3}]}]}\"\ntype jsonGet($j, \"o.l.p\")", "");
+        Assert.Equal("""[["o.0.l.0.p",1],["o.0.l.1.p",2],["o.1.l.0.p",3]]""", Compact(nested[5..]));
+    }
+
+    [Fact]
+    public void JsonTypeSaysWhatJsonGetGives()
+    {
+        Assert.Equal("type string number object array list .", RunJson(
+            "type jsonType($j, \"data.iban\") & \" \" & jsonType($j, \"items.0.amount\") & \" \" & jsonType($j, \"data\") & \" \" & " +
+            "jsonType($j, \"items\") & \" \" & jsonType($j, \"items.amount\") & \" \" & jsonType($j, \"nope\") & \".\""));
+    }
+
+    [Fact]
+    public void JsonRemoveTakesOutThePathOnlyAndThroughAListFromEveryRecord()
+    {
+        var top = JsonDocument.Parse(RunJson("type jsonRemove($j, \"_links\")")[5..]).RootElement;
+        Assert.False(top.TryGetProperty("_links", out _));
+        Assert.True(top.GetProperty("data").TryGetProperty("_links", out _));
+        var data = JsonDocument.Parse(RunJson("type jsonRemove($j, \"data._links\")")[5..]).RootElement;
+        Assert.False(data.GetProperty("data").TryGetProperty("_links", out _));
+        Assert.True(data.TryGetProperty("_links", out _));
+        Assert.Equal("""[{"amount":12.5},{"amount":"8.00"},{"name":"c"}]""",
+            Compact(RunJson("type jsonGet(jsonRemove($j, \"items._links\"), \"items\")")[5..]));
+        Assert.Equal("""[{"amount":"8.00"},{"name":"c"}]""", Compact(RunJson("type jsonGet(jsonRemove($j, \"items.0\"), \"items\")")[5..]));
+        Assert.Equal("type same", RunJson("if jsonRemove($j, \"data.nope\") = $j then type \"same\""));
+    }
+
+    [Fact]
+    public void ATextThatIsNotJsonStopsTheMacro()
+    {
+        Assert.StartsWith("error jsonGet: the text is not JSON", RunAsk("type jsonGet(\"{a\", \"a\")", ""));
+    }
 }

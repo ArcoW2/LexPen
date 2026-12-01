@@ -20,7 +20,62 @@ const MACRO_BUILTINS = {
   mid: [3, (s, from, n) => s.substr(Math.max(1, wholeNumber(from)) - 1, Math.max(0, wholeNumber(n)))],
   pos: [2, (find, s) => String(s.indexOf(find) + 1)],
   replace: [3, (s, from, to) => from ? s.split(from).join(to) : s],
+  jsonget: [2, (s, path) => macroJsonGet(s, path)],
+  jsonremove: [2, (s, path) => macroJsonRemove(s, path)],
+  jsontype: [2, (s, path) => macroJsonType(s, path)],
 };
+
+// ---------- JSON (jsonGet, jsonRemove, jsonType) ----------
+// A path is keys and list numbers between dots ("items.0.amount", counted from 0). A key that meets a list goes into
+// every record of it: jsonGet then gives [[full path, value], ...], jsonRemove removes it from each.
+const macroJsonParse = (s, fn) => {
+  try { return JSON.parse(s); } catch (err) { throw new MacroError(`${fn}: the text is not JSON (${err.message})`); }
+};
+const macroJsonSteps = path => path === '' ? [] : String(path).split('.');
+const macroJsonIndex = (list, step) => /^\d+$/.test(step) && +step < list.length ? +step : -1;
+// Each place the steps lead to: { path, value, parent, key }; `spread` when a key went into a list's records.
+function macroJsonWalk(root, steps) {
+  const found = [];
+  let spread = false;
+  const walk = (node, i, at, parent, key) => {
+    if (i === steps.length) { found.push({ path: at.join('.'), value: node, parent, key }); return; }
+    const step = steps[i];
+    if (Array.isArray(node)) {
+      const n = macroJsonIndex(node, step);
+      if (n >= 0) return walk(node[n], i + 1, [...at, n], node, n);
+      if (/^\d+$/.test(step)) return;
+      spread = true;
+      node.forEach((item, n) => walk(item, i, [...at, n], node, n));
+    } else if (node !== null && typeof node === 'object' && Object.hasOwn(node, step)) walk(node[step], i + 1, [...at, step], node, step);
+  };
+  walk(root, 0, [], null, null);
+  return { found, spread };
+}
+const macroJsonText = v => typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+function macroJsonGet(s, path) {
+  const { found, spread } = macroJsonWalk(macroJsonParse(s, 'jsonGet'), macroJsonSteps(path));
+  if (spread) return JSON.stringify(found.map(f => [f.path, f.value]), null, 2);
+  return found.length ? macroJsonText(found[0].value) : '';
+}
+// What jsonGet gives for the path: string, number, boolean, null, object, array; list for the [[path, value], ...] of
+// records; "" when nothing is there.
+function macroJsonType(s, path) {
+  const { found, spread } = macroJsonWalk(macroJsonParse(s, 'jsonType'), macroJsonSteps(path));
+  if (spread) return 'list';
+  if (!found.length) return '';
+  const v = found[0].value;
+  return v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
+}
+function macroJsonRemove(s, path) {
+  const root = macroJsonParse(s, 'jsonRemove'), steps = macroJsonSteps(path);
+  if (!steps.length) return s;
+  const { found } = macroJsonWalk(root, steps);
+  if (!found.length) return s;   // nothing there: the text as it was
+  for (const f of found.reverse()) {   // the last first: list numbers before it stay right
+    if (Array.isArray(f.parent)) f.parent.splice(f.key, 1); else delete f.parent[f.key];
+  }
+  return JSON.stringify(root, null, 2);
+}
 const MACRO_TYPES = new Set(['int', 'float', 'text']);
 const MACRO_DEPTH = 1000;   // calls of procedures and functions within each other: past it, a runaway recursion
 

@@ -244,6 +244,65 @@ a parameter `ref $list` is the caller's variable itself.
 `len($s)`, `upper($s)`, `lower($s)`, `trim($s)`, `left($s, n)`, `right($s, n)`, `mid($s, from, n)`,
 `pos($find, $s)`, `replace($s, $from, $to)`.
 
+JSON in a variable: `jsonGet($s, path)`, `jsonRemove($s, path)`, `jsonType($s, path)`. A path is keys and list
+numbers between dots, a list counted from 0: `"data.iban"`, `"items.0.amount"`. A key that meets a list goes into
+every record of that list. A text that is not JSON stops the macro with an error.
+
+`jsonGet` gives the value at the path: a text without its quotes, a number, `true`, `null`, or an object or list as
+JSON. Nothing there gives `""`.
+
+```
+set $iban = jsonGet($responseBody, "data.iban")
+set $first = jsonGet($responseBody, "items.0.amount")
+```
+
+When the path goes into the records of a list, `jsonGet` gives every value found with its full path, as JSON:
+
+```
+set $all = jsonGet($responseBody, "items.amount")
+# [["items.0.amount", 12.5], ["items.1.amount", 8], ["items.2.amount", 3.1]]
+```
+
+A record without the key is not in it. Through a list in a list the full path has both numbers:
+`"orders.lines.price"` gives `["orders.0.lines.1.price", ...]`.
+
+One record at a time, with a number:
+
+```
+set $i = 0
+:next
+set $amount = jsonGet($responseBody, "items." & $i & ".amount")
+if $amount = "" then goto :done
+type $amount & "\n"
+inc $i
+goto :next
+:done
+```
+
+`jsonType` says what `jsonGet` gives for the same path: `string`, `number`, `boolean`, `null`, `object`, `array`;
+`list` for the full paths with values of records; `""` when nothing is there.
+
+```
+if jsonType($responseBody, "items.0") <> "object" then message "no records"
+```
+
+`jsonRemove` gives the JSON without the key at the path and everything under it; a path into a list removes it from
+every record, a list number removes that one item. Nothing there gives the text as it was.
+
+```
+set $result = jsonRemove($responseBody, "_links")
+# only _links at the top; data._links stays
+set $result = jsonRemove($responseBody, "data._links")
+set $result = jsonRemove($responseBody, "items._links")
+# _links out of each record of items
+set $result = jsonRemove($responseBody, "items.0")
+# the first record out of items
+```
+
+The JSON comes back indented by 2 spaces. A number is written as JavaScript writes it: `1.50` becomes `1.5`, and a
+whole number above 9007199254740991 loses its last digits (keep such ids as text in the JSON). A key with a dot in
+its name cannot be reached.
+
 ## Actions
 
 Any LexPen action by its name with its values, as in keys.json: `bookmarkStore 3`, `selectLine`, `upperCase`.
