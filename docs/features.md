@@ -876,7 +876,10 @@ which ends a while after the last preview).
   document in the other pane.
 - **Step by step** (F10): the macro's line marked, a panel under it with its variables and the system ones; Step
   into (F11) goes into a gosub or a call, Continue (F5) runs to a breakpoint (a click on a line number, F9), Stop
-  (Shift+F5). A macro that runs on without the text or the cursor changing asks whether to stop it.
+  (Shift+F5). While paused the macro's tab is the program: what you edit runs from the next Step on, the variables
+  kept (an edit with a mistake: it stays paused and says so). Set next line (Ctrl+Shift+F10) makes the cursor's line
+  the next to run, to try a line again, inside the procedure or function it is paused in. A macro that runs on
+  without the text or the cursor changing asks whether to stop it.
 
 ## Settings, keys and menus
 

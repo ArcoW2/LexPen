@@ -1003,7 +1003,12 @@ appAction('macro.reference', { title: 'The macro language', hint: 'Every stateme
 // tab, its variables in the Step by step pane (below). Step (F10): the next line, a gosub or a call as one step; Step
 // into (F11): into it too; Continue (F5): on to a breakpoint (a click on a line number, F9) or the end; Stop
 // (Shift+F5, Esc).
-const macroDebug = { tab: null, pane: null, active: null, how: 'into', level: 0, resume: null, view: null, line: null, before: null, last: null };
+// While paused the tab is the program (docs/plans/executed/PLAN-macro-step-live-edits.md): `text` is the text running,
+// `handles` its lines (CodeMirror line handles: where each is now, after edits), `pending` an edit handed to the runner, taken
+// as running at the next pause unless that one says why not.
+const macroDebug = { tab: null, pane: null, active: null, how: 'into', level: 0, resume: null, view: null, line: null, before: null, last: null,
+  text: null, handles: null, pending: null, again: false };
+const lineHandles = doc => Array.from({ length: doc.lineCount() }, (_, i) => doc.getLineHandle(i));
 
 // The macro to step through: the active tab's, else the one stepped through last while it is still open (ended or
 // stopped, the focus is in the document: it starts again from there, as the macro is being made).
@@ -1016,37 +1021,79 @@ function macroToStep() {
 
 async function stepThisMacro(how = 'over') {
   if (macroDebug.resume) return macroDebug.resume(how);
-  if (macroDebug.tab) return;   // on its way to the next stop
+  if (macroDebug.tab || how === 'line') return;   // on its way to the next stop; Set next line: only while paused
   const pane = macroToStep();
   if (!pane) return toast('Step by step is for a macro\'s tab (a .lpm file).', true);
   const other = panes.find(p => p !== pane && p.active && !p.el.hidden && languageOf(p.active.doc) !== 'macro');
   if (!other) return toast('Step by step works on the document in the other pane: open one there (the macro in one pane, the document in the other).', true);
   const tab = pane.active, name = docName(tab.doc).replace(/\.lpm$/i, '');
-  Object.assign(macroDebug, { tab, pane, how: how === 'continue' ? 'continue' : 'into', level: 0, before: null, last: tab });
+  const text = tab.cmDoc.getValue();
+  Object.assign(macroDebug, { tab, pane, how: how === 'continue' ? 'continue' : 'into', level: 0, before: null, last: tab,
+    text, handles: lineHandles(tab.cmDoc), pending: null, again: false });
   showMacroDebugPanel(pane);
   state.activePane = other.index;
   other.cm?.focus();
-  try { return await playMacro(tab.cmDoc.getValue(), { name: 'Macro ' + name, pause: macroPause }); }
+  try { return await playMacro(text, { name: 'Macro ' + name, pause: macroPause }); }
   finally { endMacroDebug(); }
 }
 
-// runMacro's pause: stops here when stepping, at a breakpoint, or not at all; resolves to true to end the macro.
+// runMacro's pause: stops here when stepping, at a breakpoint, or not at all; resolves to true to end the macro, or to
+// the edits since (and with Set next line the line) for the runner to take in.
 async function macroPause(info) {
   const d = macroDebug;
   if (macroPlay.stop) return true;
-  if (!(d.how === 'into' || (d.how === 'over' && info.level <= d.level) || macroBreakLines(d.tab).has(info.line))) return false;
+  if (d.pending) { if (!info.problem) Object.assign(d, { text: d.pending.text, handles: d.pending.handles }); d.pending = null; }
+  const line = macroShownLine(info.line), again = d.again || !!info.problem;
+  d.again = false;
+  if (!(again || d.how === 'into' || (d.how === 'over' && info.level <= d.level) || macroBreakLines(d.tab).has(line))) return false;
   d.active = state.activePane;   // the document it works on, whatever gets a click meanwhile
   macroEndOperations();
-  markMacroLine(info.line);
-  await fillMacroDebugPanel(info);
-  const how = await new Promise(r => { d.resume = r; });
-  d.resume = null;
-  if (d.view) { d.view.running = true; tellStepPanes(); }
-  if (how === 'stop') { macroPlay.stop = true; return true; }
-  Object.assign(d, { how, level: info.level });
-  state.activePane = d.active;
-  macroPlay.guardSince = performance.now();   // the time paused is not the macro's
-  return false;
+  markMacroLine(line);
+  await fillMacroDebugPanel(info, line);
+  for (;;) {
+    const how = await new Promise(r => { d.resume = r; });
+    d.resume = null;
+    if (how === 'stop') { if (d.view) { d.view.running = true; tellStepPanes(); } macroPlay.stop = true; return true; }
+    const edits = macroEdits();
+    if (edits?.problem) { macroDebugWhere(line, edits.problem); continue; }   // stays where it is
+    let next = null;
+    if (how === 'line') {
+      if (d.pane.active !== d.tab) { d.pending = null; macroDebugWhere(line, 'set next line: the cursor goes in the macro\'s tab'); continue; }
+      next = d.pane.cm.getCursor().line + 1;
+    }
+    if (d.view) { d.view.running = true; tellStepPanes(); }
+    if (how !== 'line') Object.assign(d, { how, level: info.level });
+    state.activePane = d.active;
+    macroPlay.guardSince = performance.now();   // the time paused is not the macro's
+    if (next != null) { d.again = true; return { ...(edits ?? {}), line: next }; }
+    return edits ?? false;
+  }
+}
+
+// The line of the running text where it is now in the tab (edits not taken in yet move it); gone: as it was.
+function macroShownLine(line) {
+  const n = macroDebug.handles?.[line - 1]?.lineNo();
+  return n == null ? line : n + 1;
+}
+
+// The macro's tab edited since the text running: { program, map } (map: a line of the running text -> its line now,
+// null when gone) for the runner; with errors { problem }; not edited: null.
+function macroEdits() {
+  const d = macroDebug, text = d.tab.cmDoc.getValue();
+  if (text === d.text) return null;
+  const program = macroProgram(text, macroContext());
+  const error = program.problems.find(p => p.severity === 'error');
+  if (error) return { problem: `the edit has an error, line ${error.line}: ${error.message} (fix it, or Stop)` };
+  const handles = d.handles;
+  d.pending = { text, handles: lineHandles(d.tab.cmDoc) };
+  return { program, map: l => { const n = handles[l - 1]?.lineNo(); return n == null ? null : n + 1; } };
+}
+
+// Paused: the pane's "where" with why the last Step, Continue or Set next line did not go on.
+function macroDebugWhere(line, problem) {
+  if (!macroDebug.view) return;
+  Object.assign(macroDebug.view, { where: `Line ${line}: ${problem}`, running: false });
+  tellStepPanes();
 }
 
 function markMacroLine(line) {
@@ -1077,6 +1124,7 @@ const stepPanes = { channels: new Map(), back: false };
 const STEP_BUTTONS = [['over', 'The next line; a gosub or a call runs as one step', 'macro.stepThis'],
   ['into', 'The next line, also into a gosub or a call', 'macro.stepInto'],
   ['continue', 'On to a breakpoint (a click on a line number) or the end', 'macro.continue'],
+  ['line', 'The cursor\'s line in the macro is the next to run (nothing runs); inside the procedure or function it is in', 'macro.setNextLine'],
   ['stop', 'The macro ends here (also Esc)', 'macro.stopDebug']];
 
 function stepState() {
@@ -1138,7 +1186,7 @@ function showMacroDebugPanel(pane) {
   tellStepPanes();
 }
 
-async function fillMacroDebugPanel(info) {
+async function fillMacroDebugPanel(info, line = info.line) {
   const own = info.vars().map(v => [`$${v.name}${v.type ? ':' + v.type : ''}${v.ref ? ' (ref)' : ''}${v.where === 'local' ? ' (local)' : ''}`, v.value]);
   const sys = [['$$found', info.found ? 'true' : 'false'], ['$$error', info.error ? 'true' : 'false'], ['$$errorText', info.errorText]];
   for (const n of MACRO_SYSTEM.filter(n => !['found', 'error', 'errortext'].includes(n))) {
@@ -1150,7 +1198,7 @@ async function fillMacroDebugPanel(info) {
     now.set(name, value);
     return { name, value: String(value ?? ''), changed: before.has(name) ? before.get(name) !== value : !!macroDebug.before };
   }) });
-  macroDebug.view = { where: `Line ${info.line}`, running: false, ended: false, tables: [table('System variables', sys), table('Variables', own, true)] };   // the short ones first; the macro's the rest of the width
+  macroDebug.view = { where: `Line ${line}` + (info.problem ? `: ${info.problem}` : ''), running: false, ended: false, tables: [table('System variables', sys), table('Variables', own, true)] };   // the short ones first; the macro's the rest of the width
   macroDebug.before = now;
   tellStepPanes();
 }
@@ -1159,7 +1207,7 @@ function endMacroDebug() {
   const d = macroDebug;
   if (d.line) d.tab.cmDoc.removeLineClass(d.line, 'background', 'mm-macro-current');
   if (d.view) { Object.assign(d.view, { running: false, ended: true }); tellStepPanes(); }   // the pane stays, its last variables
-  Object.assign(d, { tab: null, pane: null, line: null, resume: null, before: null });
+  Object.assign(d, { tab: null, pane: null, line: null, resume: null, before: null, text: null, handles: null, pending: null, again: false });
 }
 
 // A click on a line number of a macro's tab: a breakpoint there, or none.
@@ -1175,6 +1223,8 @@ appAction('macro.stepInto', { title: 'Step into', hint: 'Step by step: the next 
   run: () => stepThisMacro('into') });
 appAction('macro.continue', { title: 'Continue', hint: 'Step by step: on to a breakpoint or the end', group: 'macros',
   enabled: () => !!macroDebug.resume, run: () => macroDebug.resume?.('continue') });
+appAction('macro.setNextLine', { title: 'Set next line', hint: 'Step by step: the cursor\'s line in the macro is the next to run, nothing run (inside the procedure or function paused in)', group: 'macros',
+  enabled: () => !!macroDebug.resume, run: () => macroDebug.resume?.('line') });
 appAction('macro.stopDebug', { title: 'Stop the macro', hint: 'Step by step: the macro ends here', group: 'macros',
   enabled: () => !!macroDebug.resume, run: () => macroDebug.resume?.('stop') });
 appAction('macro.breakpoint', { title: 'Breakpoint', hint: 'In a macro\'s tab: Continue stops at this line (also a click on its line number)', group: 'macros',

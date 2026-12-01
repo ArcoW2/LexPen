@@ -154,6 +154,7 @@
   "F11": "macro.stepInto",           // the next line, also into a gosub or a call
   "F5": "macro.continue",            // on to a breakpoint or the end
   "Shift+F5": "macro.stopDebug",
+  "Ctrl+Shift+F10": "macro.setNextLine",   // the cursor's line in the macro is the next to run (nothing runs)
   "F9": "macro.breakpoint",          // a breakpoint at the cursor's line (or a click on its line number)
   "Alt+PgDn": ["block.next", 1],     // the next block at the cursor's level (its indentation; in markdown its heading)
   "Alt+PgUp": ["block.next", -1],

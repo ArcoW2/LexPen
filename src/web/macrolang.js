@@ -682,7 +682,13 @@ function macroArgs(f, args, line, problem) {
 // selection(), newDoc(name), show(name), showRecent(), open(path), isOpen(name), sys(name), loadMacro(name),
 // screen(mode, seconds), step(line) (after each step: screen updates, Esc; true to stop). Each may return a promise.
 // options.pause(info), step by step (3.6): before each line of this macro (not of a macro it uses); true stops.
-// info: line, level (the calls and gosubs it is in), vars() (the frame's and the macro's), found, error, errorText.
+// info: line, level (the calls and gosubs it is in), vars() (the frame's and the macro's), found, error, errorText,
+// problem (why the last { program } or { line } was not taken; else null).
+// It may also resolve to { program, map, line } (docs/plans/executed/PLAN-macro-step-live-edits.md): `program`
+// (the macro's edited text, read without errors) takes the place of the running one, every running frame at the same line in it
+// (map(oldLine): that line's number now, null when it is gone); `line`: the next line to run in the paused frame's
+// procedure or function (or the macro), nothing run. With `line` it pauses again there; without, it goes on.
+// When either cannot be done, it pauses again where it was, with info.problem.
 async function runMacro(program, env, options = {}) {
   const errorsOf = p => p.problems.filter(x => x.severity === 'error');
   if (errorsOf(program).length) return { ok: false, error: errorsOf(program)[0], reason: 'invalid' };
@@ -695,7 +701,8 @@ async function runMacro(program, env, options = {}) {
     for (const [name, p] of used.procs) if (!procs.has(name)) procs.set(name, Object.assign(p, { foreign: true }));
   }
   const state = { notfound: options.notfound ?? 'stop', onerror: options.onerror ?? 'stop', found: true, error: false, errorText: '', depth: 0, steps: 0, level: 0 };
-  const main = { vars: new Map(), scope: program.main, globals: new Set(), refs: new Map() };
+  const main = { vars: new Map(), scope: program.main, globals: new Set(), refs: new Map(), pc: 0, back: [] };
+  const stack = [];   // the frames running: the macro's first, the innermost last
   const sys = async name => {
     const n = name.toLowerCase();
     if (n === 'found') return state.found ? 'true' : 'false';
@@ -753,7 +760,7 @@ async function runMacro(program, env, options = {}) {
   // A call of a procedure or function: a frame of its own (its parameters; a ref names the caller's variable).
   const call = async (f, argExprs, frame, line) => {
     if (++state.depth > MACRO_DEPTH) throw new MacroError(`more than ${MACRO_DEPTH} calls within each other (a recursion that does not end?)`, line);
-    const own = { vars: new Map(), scope: f, globals: f.globals ?? new Set(), refs: new Map() };
+    const own = { vars: new Map(), scope: f, globals: f.globals ?? new Set(), refs: new Map(), pc: 0, back: [] };
     if (argExprs.length !== f.params.length) throw new MacroError(`${f.name} takes ${f.params.length} values, not ${argExprs.length}`, line);
     for (let i = 0; i < f.params.length; i++) {
       const p = f.params[i], a = argExprs[i];
@@ -779,20 +786,96 @@ async function runMacro(program, env, options = {}) {
     add(main, 'macro');
     return list;
   };
+  // A step step by step stops before: not a label, not the jump at an else or endif, not the return at an end.
+  const pausable = step => step.op !== 'label' && step.op !== 'jump' && !step.implicit;
+  // The edited macro in place of the running one (options.pause): every frame of this macro moved to its line in it,
+  // all or none. Resolves to why not, or null.
+  const swap = (next, map) => {
+    if (errorsOf(next).length) return `line ${errorsOf(next)[0].line}: ${errorsOf(next)[0].message}`;
+    const scopeOf = f => f.scope === program.main ? next.main : next.procs.get(f.scope.name.toLowerCase());
+    // A step's place in the new code: the same line (moved), the same one of that line's steps.
+    const place = (from, to, at) => {
+      if (at >= from.code.length) return to.code.length;   // past the end: the end
+      const old = from.code[at], nth = from.code.slice(0, at).filter(s => s.line === old.line).length;
+      const line = map(old.line);
+      if (line == null) return null;
+      const there = to.code.map((s, i) => s.line === line ? i : -1).filter(i => i >= 0);
+      return there[Math.min(nth, there.length - 1)] ?? null;
+    };
+    const moves = [];
+    for (const f of stack) {
+      if (f.scope.foreign) continue;
+      const to = scopeOf(f), name = f.scope === program.main ? 'the macro' : f.scope.name;
+      if (!to) return `${name} is running, but it is gone`;
+      const pc = place(f.scope, to, f.pc);
+      if (pc == null) return `${name} is running at line ${f.scope.code[f.pc].line}, but that line is gone`;
+      const back = f.back.map(b => place(f.scope, to, b - 1));
+      if (back.includes(null)) return `a gosub of ${name} is gone`;
+      moves.push({ f, to, pc, back: back.map(b => b + 1) });
+    }
+    for (const { f, to, pc, back } of moves) {
+      // A switch's value: named by the switch's place in the code, it moves with it.
+      for (const [n, v] of [...f.vars]) if (n.startsWith('#switch')) {
+        f.vars.delete(n);
+        const at = place(f.scope, to, +n.slice(7));
+        if (at != null) f.vars.set(`#switch${at}`, v);
+      }
+      const before = f.remap ?? (i => i), from = f.scope;
+      f.remap = i => { const a = before(i); return a == null ? null : place(from, to, a); };
+      Object.assign(f, { scope: to, pc, back, globals: to.globals ?? f.globals });
+    }
+    const foreign = [...procs].filter(([, p]) => p.foreign);
+    procs.clear();
+    for (const [n, p] of next.procs) procs.set(n, p);
+    for (const [n, p] of foreign) if (!procs.has(n)) procs.set(n, p);
+    program = next;
+    return null;
+  };
+  // Set next line (options.pause): the frame's next step the first one step by step stops at from `line` on, inside its
+  // own procedure or function (or the macro, outside them). Resolves to why not, or null.
+  const setNext = (frame, line) => {
+    const s = frame.scope, own = [...program.procs.values()];
+    if (s === program.main) {
+      const inside = own.find(p => line >= p.line && line <= (p.end ?? Infinity));
+      if (inside) return `set next line stays inside the macro: line ${line} is in ${inside.name}`;
+    } else if (line < s.line || line > (s.end ?? Infinity)) return `set next line stays inside ${s.name}`;
+    const at = s.code.findIndex(st => st.line >= line && pausable(st));
+    if (at < 0) return `nothing runs after line ${line} in ${s === program.main ? 'the macro' : s.name}`;
+    frame.pc = at;
+    return null;
+  };
   // Runs a frame's scope from its first step; resolves to a function's value (or '').
   const run = async frame => {
-    const code = frame.scope.code, back = [];
-    let pc = 0;
-    while (pc < code.length) {
-      const step = code[pc];
+    stack.push(frame);
+    try { return await runFrame(frame); } finally { stack.pop(); }
+  };
+  const runFrame = async frame => {
+    frame.pc = 0;
+    while (frame.pc < frame.scope.code.length) {
+      let step = frame.scope.code[frame.pc];
       if (++state.steps % 64 === 0 || options.everyStep) { const r = env.step?.(step.line); if (r?.then ? await r : r) throw new MacroStop('stopped'); }
-      if (options.pause && !frame.scope.foreign && step.op !== 'label' && step.op !== 'jump' && !step.implicit
-        && await options.pause({ line: step.line, level: state.level, vars: () => snapshot(frame), found: state.found, error: state.error, errorText: state.errorText }))
-        throw new MacroStop('stopped');
+      if (options.pause && !frame.scope.foreign && pausable(step)) {
+        let problem = null;
+        for (;;) {
+          const r = await options.pause({ line: step.line, level: state.level, vars: () => snapshot(frame), found: state.found, error: state.error, errorText: state.errorText, problem });
+          if (r === true) throw new MacroStop('stopped');
+          if (!r || typeof r !== 'object') break;
+          problem = (r.program ? swap(r.program, r.map) : null) ?? (r.line != null ? setNext(frame, r.line) : null);
+          step = frame.scope.code[frame.pc];
+          if (!problem && r.line == null) break;   // edits taken in: on, from the same line
+        }
+      }
+      frame.remap = null;
       try {
-        const jumped = await exec(step, frame, back, pc);
+        const jumped = await exec(step, frame, frame.back, frame.pc);
         if (jumped?.ret !== undefined) return jumped.ret;
-        if (jumped?.to !== undefined) { pc = jumped.to; continue; }
+        if (jumped?.to !== undefined) {
+          // The line's call took edits in meanwhile (swap): where it jumps to, in the code it runs in now.
+          const to = frame.remap ? frame.remap(jumped.to) : jumped.to;
+          if (to == null) throw new MacroError('the line this jumps to is gone (edited meanwhile)', step.line);
+          frame.pc = to;
+          continue;
+        }
         if (['do', 'type', 'paste', 'moveto', 'find', 'replace', 'new', 'show', 'open', 'copy'].includes(step.op)) { state.error = false; state.errorText = ''; }
       } catch (e) {
         if (e instanceof MacroStop) throw e;
@@ -801,7 +884,7 @@ async function runMacro(program, env, options = {}) {
         state.error = true;
         state.errorText = e.message;
       }
-      pc++;
+      frame.pc++;
     }
     return '';
   };

@@ -157,4 +157,112 @@ public class MacroLangTests
         var (problems, _) = Program("type \"x\" \\");
         Assert.Equal("1:9 this line goes on (\\ at its end), but no line follows", Assert.Single(problems));
     }
+
+    // Step by step with edits (docs/plans/executed/PLAN-macro-step-live-edits.md): a run paused before every line,
+    // `decide` (JavaScript: (info, n) => ..., n counting the pauses from 1) answering each pause. Noted, a line each: "p<line>"
+    // per pause (" !<problem>" when the last edit or move was refused), "type <text>", "error <message>".
+    // In `decide`: edit(text, map) gives { program, map } (map: old line -> new line; omitted: the same), next(n) { line }.
+    static string RunStepped(string text, string decide)
+    {
+        var engine = new Jint.Engine();
+        engine.Execute(Source);
+        engine.SetValue("text", text);
+        engine.Execute($$"""
+            var out = [];
+            const edit = (t, map) => ({ program: macroProgram(t, {}), map: map ?? (l => l) });
+            const next = line => ({ line });
+            const decide = {{decide}};
+            let n = 0;
+            const env = { type(t) { out.push('type ' + t); }, action(name) { out.push(name); } };
+            const pause = info => { out.push('p' + info.line + (info.problem ? ' !' + info.problem : '')); return decide(info, ++n) ?? false; };
+            runMacro(macroProgram(text, {}), env, { pause }).then(r => { if (r.error) out.push('error ' + r.error.message); });
+            """);
+        engine.Advanced.ProcessTasks();
+        return engine.Evaluate("out.join(' | ')").ToString();
+    }
+
+    const string Abc = "type \"a\"\ntype \"b\"\ntype \"c\"";
+
+    [Fact]
+    public void ALineEditedWhilePausedRunsAsEdited()
+    {
+        // The paused line itself (it has not run yet), and a line further on.
+        Assert.Equal("p1 | type a | p2 | type B | p3 | type c",
+            RunStepped(Abc, """(i, n) => n === 2 ? edit('type "a"\ntype "B"\ntype "c"') : null"""));
+        Assert.Equal("p1 | type a | p2 | type b | p3 | type C",
+            RunStepped(Abc, """(i, n) => n === 1 ? edit('type "a"\ntype "b"\ntype "C"') : null"""));
+    }
+
+    [Fact]
+    public void LinesInsertedAboveKeepThePausedLineAndVariablesKeepTheirValues()
+    {
+        Assert.Equal("p1 | p2 | type 1 | p5 | type 1!",
+            RunStepped("set $n = 1\ntype $n\ntype $n",
+                """(i, n) => n === 2 ? edit('type "x"\ntype "y"\nset $n = 1\ntype $n\ntype $n & "!"', l => l + 2) : null"""));
+    }
+
+    [Fact]
+    public void ACallerFinishesItsLineAsItWasThenGoesOnInTheEditedText()
+    {
+        const string f = "set $x = f()\ntype $x\nfunction f()\n  type \"in\"\n  return \"r\"\nendfunction";
+        Assert.Equal("p1 | p4 | type in | p5 | p2 | type r!",
+            RunStepped(f, """(i, n) => n === 2 ? edit('set $x = f() & "?"\ntype $x & "!"\nfunction f()\n  type "in"\n  return "r"\nendfunction') : null"""));
+    }
+
+    [Fact]
+    public void AnEditWithErrorsIsNotTakenInAndTheRunStaysWhereItIs()
+    {
+        Assert.Equal("p1 | type a | p2 | p2 !line 2: this text has no end quote | type b | p3 | type c",
+            RunStepped(Abc, """(i, n) => n === 2 ? edit('type "a"\ntype "b\ntype "c"') : null"""));
+    }
+
+    [Fact]
+    public void ARunningProcedureThatIsGoneIsNotTakenIn()
+    {
+        const string f = "p\ntype \"end\"\nprocedure p\n  type \"in\"\nendprocedure";
+        Assert.Equal("p1 | p4 | p4 !p is running, but it is gone | type in | p2 | type end",
+            RunStepped(f, """(i, n) => n === 2 ? edit('p2\ntype "end"\nprocedure p2\n  type "in"\nendprocedure') : null"""));
+        Assert.Equal("p1 | p4 | p4 !p is running at line 4, but that line is gone | type in | p2 | type end",
+            RunStepped(f, """(i, n) => n === 2 ? edit('p\ntype "end"\nprocedure p\nendprocedure', l => l === 4 ? null : l) : null"""));
+    }
+
+    [Fact]
+    public void ASwitchBeingTestedKeepsItsValueWhenItsCodeMoves()
+    {
+        const string s = "set $a = 2\nswitch $a\ncase 1\n  type \"one\"\ncase 2\n  type \"two\"\nendswitch";
+        // Paused at case 1 (line 3); after the edit everything is a line further on.
+        Assert.Equal("p1 | p2 | p3 | p6 | p7 | type two",
+            RunStepped(s, """(i, n) => n === 3 ? edit('type "x"\nset $a = 2\nswitch $a\ncase 1\n  type "one"\ncase 2\n  type "two"\nendswitch', l => l + 1) : null"""));
+    }
+
+    [Fact]
+    public void AJumpOfALineWhoseCallTookEditsInLandsInTheEditedCode()
+    {
+        const string s = "if f() then\n  type \"yes\"\nelse\n  type \"no\"\nendif\nfunction f()\n  return \"\"\nendfunction";
+        // Paused in f (line 7); f gives "": the else, at its line after the edit.
+        Assert.Equal("p1 | p7 | p5 | type no",
+            RunStepped(s, """(i, n) => n === 2 ? edit('type "x"\nif f() then\n  type "yes"\nelse\n  type "no"\nendif\nfunction f()\n  return ""\nendfunction', l => l + 1) : null"""));
+    }
+
+    [Fact]
+    public void SetNextLineRunsALineAgainWithoutRunningAnything()
+    {
+        Assert.Equal("p1 | type a | p2 | type b | p3 | p2 | type b | p3 | type c",
+            RunStepped(Abc, "(i, n) => n === 3 ? next(2) : null"));
+        // From a line without a step (a comment): the next line with one.
+        Assert.Equal("p1 | p3 | type b",
+            RunStepped("type \"a\"\n# note\ntype \"b\"", "(i, n) => n === 1 ? next(2) : null"));
+    }
+
+    [Fact]
+    public void SetNextLineStaysInsideWhatIsRunning()
+    {
+        const string f = "p\ntype \"end\"\nprocedure p\n  type \"in\"\nendprocedure";
+        Assert.Equal("p1 | p4 | p4 !set next line stays inside p | type in | p2 | type end",
+            RunStepped(f, "(i, n) => n === 2 ? next(1) : null"));
+        Assert.Equal("p1 | p1 !set next line stays inside the macro: line 4 is in p | p4 | type in | p2 | type end",
+            RunStepped(f, "(i, n) => n === 1 ? next(4) : null"));
+        Assert.Equal("p1 | type a | p2 | p2 !nothing runs after line 9 in the macro | type b | p3 | type c",
+            RunStepped(Abc, "(i, n) => n === 2 ? next(9) : null"));
+    }
 }
