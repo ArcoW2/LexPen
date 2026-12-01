@@ -244,7 +244,11 @@ a parameter `ref $list` is the caller's variable itself.
 ## Built-in functions
 
 `len($s)`, `upper($s)`, `lower($s)`, `trim($s)`, `left($s, n)`, `right($s, n)`, `mid($s, from, n)`,
-`pos($find, $s)`, `replace($s, $from, $to)`, `replaceRegex($s, $pattern, $to)`.
+`pos($find, $s)`, `replace($s, $from, $to)`, `replaceRegex($s, $pattern, $to)`, `localTime($s)`.
+
+`localTime` gives a date and time with its zone (`Z` for UTC, or `+02:00`) in this computer's time zone, summer time
+included: `localTime("2024-05-01T12:34:56.789Z")` is `2024-05-01 14:34:56` in the Netherlands. A text without a zone
+(local already) or no date comes back as it is. Up to the minute: `left(localTime($t), 16)`.
 
 `replaceRegex` replaces every match of a regular expression (as `find ... regex`); case counts. `$1` in `$to` is
 what the first group in `( )` matched, `$2` the second:

@@ -27,6 +27,15 @@ const MACRO_BUILTINS = {
     try { re = new RegExp(pattern, 'g'); } catch (err) { throw new MacroError(`replaceRegex: not a regular expression (${err.message})`); }
     return s.replace(re, to);
   }],
+  // A date and time with its zone (Z for UTC, or +02:00) as this computer's local time: "2024-05-01 14:34:56". Any
+  // other text (no zone: local already) as it is.
+  localtime: [1, s => {
+    const m = /^\s*(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})\s*$/i.exec(s);
+    const d = m && new Date(`${m[1]}T${m[2]}${m[3].toUpperCase() === 'Z' ? 'Z' : m[3].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`);
+    if (!d || isNaN(d)) return s;
+    const two = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+  }],
   jsonget: [2, (s, path) => macroJsonGet(s, path)],
   jsonremove: [2, (s, path) => macroJsonRemove(s, path)],
   jsontype: [2, (s, path) => macroJsonType(s, path)],

@@ -386,4 +386,13 @@ public class MacroLangTests
         Assert.Equal("type a#b#", RunAsk("type replaceRegex(\"a1b22\", \"\\\\d+\", \"#\")", ""));
         Assert.StartsWith("error replaceRegex: not a regular expression", RunAsk("type replaceRegex(\"a\", \"(\", \"\")", ""));
     }
+
+    [Fact]
+    public void LocalTimeTurnsADateWithAZoneIntoThisComputersTime()
+    {
+        static string Local(string iso) => DateTimeOffset.Parse(iso).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+        Assert.Equal("type " + Local("2024-05-01T12:34:56Z"), RunAsk("type localTime(\"2024-05-01T12:34:56.789Z\")", ""));
+        Assert.Equal("type " + Local("2024-01-15T23:30:00+02:00"), RunAsk("type localTime(\"2024-01-15 23:30+0200\")", ""));
+        Assert.Equal("type 2024-05-01T12:34:56|x|", RunAsk("type localTime(\"2024-05-01T12:34:56\") & \"|\" & localTime(\"x\") & \"|\" & localTime(\"\")", ""));
+    }
 }
