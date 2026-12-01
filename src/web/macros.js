@@ -12,12 +12,19 @@ const MACRO_SYSTEM = ['found', 'error', 'errortext', 'bof', 'eof', 'line', 'colu
   'document', 'path', 'lines', 'language', 'part', 'pane', 'clipboard'];
 // The switches readable as $$name: every toggle action without variants (wrap, outline, preview, ...).
 const macroToggles = () => [...appActions.keys()].filter(n => n.endsWith('.toggle') && appActions.get(n).checked && !appActions.get(n).variants).map(n => n.slice(0, -7));
+// An action by its name in a macro, in any case (Previousactive is previousActive); null: there is no such action.
+function macroActionName(name) {
+  if (isAction(name)) return name;
+  const n = String(name).toLowerCase();
+  return [...appActions.keys(), ...packActionNames()].find(a => a.toLowerCase() === n) ?? null;
+}
+
 function macroContext(macros) {
   return {
-    isAction: name => isAction(name),
+    isAction: name => !!macroActionName(name),
     // How many values an action takes, from its variants (none listed: not checked); a move may end in `extend`.
-    arities: name => {
-      const v = appActions.get(name)?.variants;
+    arities: given => {
+      const name = macroActionName(given) ?? given, v = appActions.get(name)?.variants;
       if (!v?.length) return null;
       const counts = [...new Set(v.map(p => p.length))];
       return isMove(name) ? [...new Set([...counts, ...counts.map(c => c + 1)])] : counts;
@@ -71,8 +78,9 @@ function macroFind(cm, text, flags) {
 }
 
 const macroEnv = {
-  action(name, args) {
-    if (!isAction(name)) throw new MacroError(`there is no action "${name}"`);
+  action(given, args) {
+    const name = macroActionName(given);
+    if (!name) throw new MacroError(`there is no action "${given}"`);
     if (appActions.get(name)?.editor || appActions.get(name)?.preview || !appActions.has(name)) macroEditor();
     const extend = args.at(-1) === 'extend' && isMove(name);   // a recorded move with Shift: it selects
     if (extend) args = args.slice(0, -1);
@@ -937,7 +945,7 @@ function macroReferenceAnchor(cm) {
   if (word === 'dec') return 'inc';
   if (MACRO_STATEMENTS.has(word)) return word;
   if (MACRO_BUILTINS[word]) return 'built-in-functions';
-  if (isAction(line.slice(a, b))) return 'actions';
+  if (macroActionName(line.slice(a, b))) return 'actions';
   return null;
 }
 
@@ -952,7 +960,8 @@ function macroHintAt(cm, e) {
   if (word.startsWith('$$')) { const n = word.slice(2).toLowerCase(); return MACRO_SYSTEM_HINTS[n] ? `$$${MACRO_SYSTEM_NAMES[n] ?? n}: ${MACRO_SYSTEM_HINTS[n]}` : ''; }
   const w = word.toLowerCase();
   if (MACRO_STATEMENT_HINTS[w]) return MACRO_STATEMENT_HINTS[w];
-  if (appActions.has(word)) { const d = appActions.get(word); return `${d.title}${d.hint ? ': ' + d.hint : ''}`; }
+  const d = appActions.get(macroActionName(word));
+  if (d) return `${d.title}${d.hint ? ': ' + d.hint : ''}`;
   return '';
 }
 
