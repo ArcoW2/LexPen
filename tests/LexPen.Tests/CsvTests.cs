@@ -97,6 +97,8 @@ public class CsvTests
         col = Step("column", "[1, 'quote', \"'\"]", setup).GetProperty("def").GetProperty("columns")[0];
         Assert.Equal("'", col.GetProperty("quote").GetString());
         Assert.Equal("'", col.GetProperty("quoteEnd").GetString());
+        col = Step("column", "[2, 'type', 'date', 'local', 'true']", setup).GetProperty("def").GetProperty("columns")[1];
+        Assert.True(col.GetProperty("local").GetBoolean());
     }
 
     [Theory]
@@ -269,12 +271,33 @@ public class CsvTests
     [InlineData("31-12-2025", "{ type: 'date', pattern: 'dd-MM-yyyy' }", "2025-12-31", true)]
     [InlineData("2025-12-31T08:05", "{ type: 'date', pattern: \"yyyy-MM-dd'T'HH:mm\", format: 'dd/MM/yyyy HH:mm' }", "31/12/2025 08:05", true)]
     [InlineData("32-12-2025", "{ type: 'date', pattern: 'dd-MM-yyyy' }", "32-12-2025", false)]
+    [InlineData("2024-05-01T12:34:56.789Z", "{ type: 'date', pattern: \"yyyy-MM-dd'T'HH:mm:ss.fffK\", format: 'yyyy-MM-dd HH:mm' }", "2024-05-01 12:34", true)]
+    [InlineData("2024-05-01T12:34:56.7+02:00", "{ type: 'date', pattern: \"yyyy-MM-dd'T'HH:mm:ss.fffK\", format: 'HH:mm:ss.fff' }", "12:34:56.700", true)]
+    [InlineData("2024-05-01T12:34:56", "{ type: 'date', pattern: \"yyyy-MM-dd'T'HH:mm:ss.fffK\" }", "2024-05-01T12:34:56", false)]
     [InlineData("anything", "{ type: 'text' }", "anything", true)]
     public void AValueInItsColumnsFormat(string raw, string col, string shown, bool ok)
     {
         var r = Js($"csvShow({JsonSerializer.Serialize(raw)}, {col})");
         Assert.Equal(shown, r.GetProperty("text").GetString());
         Assert.Equal(ok, r.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
+    public void ADateWithAZoneIsShownInWindowsTimeZoneWhenLocal()
+    {
+        static string Local(string iso) => DateTimeOffset.Parse(iso).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        const string col = "{ type: 'date', pattern: \"yyyy-MM-dd'T'HH:mm:ss.fffK\", format: 'yyyy-MM-dd HH:mm', local: true }";
+        Assert.Equal(Local("2024-05-01T12:34:56Z"), Js($"csvShow('2024-05-01T12:34:56.789Z', {col})").GetProperty("text").GetString());
+        Assert.Equal(Local("2024-12-31T23:30:00-05:00"), Js($"csvShow('2024-12-31T23:30:00.0-0500', {col})").GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void DetectsAnIsoDateWithAFractionAndAZone()
+    {
+        var def = Js("var t = 'id,when\\n1,2024-05-01T12:34:56.789Z\\n2,2024-05-02T08:00:00.1Z\\n';", "csvDetect(t)");
+        var col = def.GetProperty("columns")[1];
+        Assert.Equal("date", col.GetProperty("type").GetString());
+        Assert.Equal("yyyy-MM-dd'T'HH:mm:ss.fffK", col.GetProperty("pattern").GetString());
     }
 
     [Fact]

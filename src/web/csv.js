@@ -6,7 +6,8 @@
 // A definition: { delimiter, quote, quoteEnd, escape ('double', 'char' or 'none'), escapeChar, skip (lines before the
 // data, the header line included), header (which of those lines holds the names, 1-based; 0: none), trim,
 // columns: [{ name, type ('text', 'integer', 'decimal', 'date', 'boolean', 'auto'), quote, quoteEnd, decimal, group,
-// pattern (a date as written in the file), format (as shown), align ('left', 'right'), trim, hidden, width, order }] }.
+// pattern (a date as written in the file), local (a date with a zone shown in Windows' time zone), format (as shown),
+// align ('left', 'right'), trim, hidden, width, order }] }.
 
 const CSV_TYPES = ['text', 'integer', 'decimal', 'date', 'boolean', 'auto'];
 const CSV_DELIMITERS = [',', ';', '\t', '|'];
@@ -141,10 +142,12 @@ function csvDetectColumn(values, name) {
   if (!v.length) return col;
   if (v.every(s => /^[+-]?\d+$/.test(s))) return { ...col, type: 'integer', align: 'right' };
   if (v.every(s => /^(true|false|yes|no)$/i.test(s))) return { ...col, type: 'boolean' };
-  const iso = /^\d{4}-\d{2}-\d{2}(?:[ T](\d{2}):(\d{2})(:\d{2})?)?$/, dmy = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})$/;
+  const iso = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i, dmy = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})$/;
   if (v.every(s => iso.test(s))) {
-    const time = v.find(s => s.length > 10);
-    return { ...col, type: 'date', align: 'right', pattern: 'yyyy-MM-dd' + (time ? (time[10] === 'T' ? "'T'" : ' ') + (time.length > 16 ? 'HH:mm:ss' : 'HH:mm') : '') };
+    // The time as the first value with one writes it: seconds, a fraction (fff), a zone (K).
+    const time = v.find(s => s.length > 10), t = time && /^.{10}(.)\d{2}:\d{2}(:\d{2})?(\.\d+)?(.*)$/.exec(time);
+    return { ...col, type: 'date', align: 'right', pattern: 'yyyy-MM-dd' + (t ? (t[1] === ' ' ? ' ' : "'T'") + 'HH:mm' +
+      (t[2] ? ':ss' : '') + (t[3] ? '.fff' : '') + (t[4] ? 'K' : '') : '') };
   }
   if (v.every(s => dmy.test(s))) {
     const sep = v[0].match(dmy)[2];
@@ -188,25 +191,34 @@ function csvNumber(s, col) {
   return Number(t);
 }
 
-// A date or time as written in the file, by a pattern (yyyy yy MM M dd d HH H mm ss, 'quoted text' as it is), into
-// { y, M, d, H, m, s }; null when it does not fit.
-function csvDate(s, pattern) {
-  const parts = csvPatternParts(pattern || 'yyyy-MM-dd'), out = { y: 0, M: 1, d: 1, H: 0, m: 0, s: 0 };
+// A date or time as written in the file, by a pattern (yyyy yy MM M dd d HH H mm ss; fff the fraction of a second,
+// any number of digits; K the zone: Z, +02:00 or +0200; 'quoted text' as it is), into { y, M, d, H, m, s, ms }; null
+// when it does not fit. `local` and a zone: in this computer's time zone (Windows'), else as written.
+function csvDate(s, pattern, local) {
+  const parts = csvPatternParts(pattern || 'yyyy-MM-dd'), out = { y: 0, M: 1, d: 1, H: 0, m: 0, s: 0, ms: 0 };
   let re = '^';
   const keys = [];
   for (const p of parts) {
     if (p.text !== undefined) { re += p.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); continue; }
-    re += p.token.length >= 2 || p.token === 'yyyy' ? `(\\d{${p.token === 'yyyy' ? 4 : 2}})` : '(\\d{1,2})';
+    re += p.token === 'K' ? '(Z|[+-]\\d{2}:?\\d{2})' : p.token[0] === 'f' ? '(\\d+)'
+      : p.token.length >= 2 || p.token === 'yyyy' ? `(\\d{${p.token === 'yyyy' ? 4 : 2}})` : '(\\d{1,2})';
     keys.push(p.token);
   }
-  const m = new RegExp(re + '$').exec(s.trim());
+  const m = new RegExp(re + '$', 'i').exec(s.trim());
   if (!m) return null;
+  let zone = null;
   keys.forEach((k, i) => {
+    if (k === 'K') { zone = m[i + 1]; return; }
+    if (k[0] === 'f') { out.ms = Math.min(999, Math.round(Number('0.' + m[i + 1]) * 1000)); return; }
     const n = Number(m[i + 1]);
     if (k === 'yyyy') out.y = n; else if (k === 'yy') out.y = 2000 + n; else if (k[0] === 'M') out.M = n;
     else if (k[0] === 'd') out.d = n; else if (k[0] === 'H') out.H = n; else if (k === 'mm') out.m = n; else if (k === 'ss') out.s = n;
   });
-  return out.M >= 1 && out.M <= 12 && out.d >= 1 && out.d <= 31 && out.H < 24 && out.m < 60 && out.s < 60 ? out : null;
+  if (!(out.M >= 1 && out.M <= 12 && out.d >= 1 && out.d <= 31 && out.H < 24 && out.m < 60 && out.s < 60)) return null;
+  if (zone === null || !local) return out;
+  const z = /^([+-])(\d{2}):?(\d{2})$/.exec(zone), offset = z ? (z[1] === '-' ? -1 : 1) * (Number(z[2]) * 60 + Number(z[3])) : 0;
+  const at = new Date(Date.UTC(out.y, out.M - 1, out.d, out.H, out.m, out.s, out.ms) - offset * 60000);
+  return { y: at.getFullYear(), M: at.getMonth() + 1, d: at.getDate(), H: at.getHours(), m: at.getMinutes(), s: at.getSeconds(), ms: at.getMilliseconds() };
 }
 
 function csvPatternParts(pattern) {
@@ -218,16 +230,18 @@ function csvPatternParts(pattern) {
       i = end < 0 ? pattern.length : end + 1;
       continue;
     }
-    const m = /^(yyyy|yy|MM|M|dd|d|HH|H|mm|ss)/.exec(pattern.slice(i));
+    const m = /^(yyyy|yy|MM|M|dd|d|HH|H|mm|ss|f+|K)/.exec(pattern.slice(i));
     if (m) { parts.push({ token: m[1] }); i += m[1].length; continue; }
     parts.push({ text: pattern[i++] });
   }
   return parts;
 }
 
+// As shown, by a format with the pattern's letters: fff the milliseconds (f, ff: fewer digits), K nothing (local).
 function csvFormatDate(d, pattern) {
   const two = n => String(n).padStart(2, '0');
-  return csvPatternParts(pattern).map(p => p.text !== undefined ? p.text : ({
+  return csvPatternParts(pattern).map(p => p.text !== undefined ? p.text : p.token === 'K' ? ''
+    : p.token[0] === 'f' ? String(d.ms ?? 0).padStart(3, '0').slice(0, Math.min(3, p.token.length)) : ({
     yyyy: String(d.y).padStart(4, '0'), yy: two(d.y % 100), MM: two(d.M), M: String(d.M), dd: two(d.d), d: String(d.d),
     HH: two(d.H), H: String(d.H), mm: two(d.m), ss: two(d.s) })[p.token]).join('');
 }
@@ -252,7 +266,7 @@ function csvShow(raw, col) {
     return { text: col.format ? csvFormatNumber(n, col.format, col) : s.trim(), ok: true };
   }
   if (col.type === 'date') {
-    const d = csvDate(s, col.pattern);
+    const d = csvDate(s, col.pattern, col.local);
     if (!d) return { text: s, ok: false };
     return { text: csvFormatDate(d, col.format || (/[Hms]/.test(col.pattern ?? '') ? 'yyyy-MM-dd HH:mm' + (/s/.test(col.pattern) ? ':ss' : '') : 'yyyy-MM-dd')), ok: true };
   }
@@ -266,7 +280,7 @@ function csvShow(raw, col) {
 // gives the steps from one definition to another (what a recording writes). `text`: the document's, for the columns
 // (their number and the header's names, from its first part as csvFit reads it).
 const CSV_FILE_STEPS = ['delimiter', 'header', 'firstDataLine', 'quote', 'escape'];
-const CSV_COLUMN_ATTRS = ['name', 'type', 'quote', 'quoteStart', 'quoteEnd', 'decimal', 'group', 'pattern', 'format', 'align', 'trim', 'hidden', 'width'];
+const CSV_COLUMN_ATTRS = ['name', 'type', 'quote', 'quoteStart', 'quoteEnd', 'decimal', 'group', 'pattern', 'local', 'format', 'align', 'trim', 'hidden', 'width'];
 const csvSample = text => text.slice(0, 64 * 1024);
 
 // The columns of the file by the definition: their number and each one's name as the view shows it.
@@ -352,7 +366,7 @@ function csvStep(def, action, values, text) {
         else if (key === 'decimal') { if (s !== '.' && s !== ',') return fail(`the decimal sign is "." or ",", not "${s}"`); col.decimal = s; }
         else if (key === 'group') { if (!['.', ',', "'", ' ', ''].includes(s)) return fail(`the thousands sign is ".", ",", "'", " " or "", not "${s}"`); col.group = s; }
         else if (key === 'align') { if (!['left', 'right'].includes(s.toLowerCase())) return fail(`align is "left" or "right", not "${s}"`); col.align = s.toLowerCase(); }
-        else if (key === 'trim' || key === 'hidden') {
+        else if (key === 'trim' || key === 'hidden' || key === 'local') {
           const b = csvYesNo(raw);
           if (b === null) return fail(`${key} is "true" or "false", not "${s}"`);
           if (b) col[key] = true; else delete col[key];
@@ -419,7 +433,7 @@ function csvSteps(before, after, text) {
     for (const k of ['decimal', 'group']) if (a[k] !== undefined && !same(a[k], b[k])) pairs.push(k, a[k]);
     for (const k of ['pattern', 'format']) if (!same(a[k], b[k])) pairs.push(k, a[k] ?? '');   // cleared: "" (as unset)
     if (a.align !== undefined && !same(a.align, b.align ?? 'left')) pairs.push('align', a.align);
-    for (const k of ['trim', 'hidden']) if (!!a[k] !== !!b[k]) pairs.push(k, a[k] ? 'true' : 'false');
+    for (const k of ['trim', 'hidden', 'local']) if (!!a[k] !== !!b[k]) pairs.push(k, a[k] ? 'true' : 'false');
     if ((a.width || 0) !== (b.width || 0)) pairs.push('width', a.width || 0);
     if (!pairs.length) continue;
     const name = names[c], ref = names.indexOf(name) === names.lastIndexOf(name) && !/^\d+$/.test(name) ? name : c + 1;
@@ -475,6 +489,7 @@ function csvwWrite(def, fileName) {
     if (c.width) out['lexpen:width'] = c.width;
     if (c.order !== undefined) out['lexpen:order'] = c.order;
     if (c.trim) out['lexpen:trim'] = true;
+    if (c.local) out['lexpen:local'] = true;
     if (c.quote !== undefined) Object.assign(out, { 'lexpen:quote': c.quote, 'lexpen:quoteEnd': c.quoteEnd ?? c.quote });
     return out;
   });
@@ -514,6 +529,7 @@ function csvwRead(json) {
     if (c['lexpen:order'] !== undefined) col.order = c['lexpen:order'];
     if (c.suppressOutput) col.hidden = true;
     if (c['lexpen:trim']) col.trim = true;
+    if (c['lexpen:local']) col.local = true;
     if (c['lexpen:quote'] !== undefined) Object.assign(col, { quote: c['lexpen:quote'], quoteEnd: c['lexpen:quoteEnd'] });
     return col;
   });

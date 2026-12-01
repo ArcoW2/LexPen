@@ -112,7 +112,8 @@ function drawColumns(keepFocus) {
   body.innerHTML = cols.map((c, i) => {
     const readAs = numeric(c.type)
       ? `<select data-f="decimal" title="Decimal sign">${options(SIGNS.slice(0, 2), c.decimal ?? '.')}</select> <select data-f="group" title="Thousands sign">${options(SIGNS, c.group ?? '')}</select>`
-      : c.type === 'date' ? `<input class="cp-text" data-f="pattern" value="${esc(c.pattern ?? 'yyyy-MM-dd')}" title="As written in the file: yyyy yy MM M dd d HH H mm ss, 'text' as it is">` : '';
+      : c.type === 'date' ? `<input class="cp-text" data-f="pattern" value="${esc(c.pattern ?? 'yyyy-MM-dd')}" title="As written in the file: yyyy yy MM M dd d HH H mm ss, fff a fraction of a second, K the zone (Z, +02:00), 'text' as it is">` +
+        ` <label title="A date with its zone (K) shown in Windows' time zone"><input type="checkbox" data-f="local"${c.local ? ' checked' : ''}> Local</label>` : '';
     return `<tr data-i="${i}"${cp.ticked.has(i) ? ' class="cp-ticked"' : ''}>` +
       `<td><input type="checkbox" class="cp-tick"${cp.ticked.has(i) ? ' checked' : ''}></td><td class="cp-n">${i + 1}</td>` +
       `<td><input class="cp-text" data-f="name" value="${esc(c.name)}" placeholder="${esc(found[i]?.name || `Column ${i + 1}`)}"></td>` +
@@ -166,7 +167,7 @@ for (const el of document.querySelectorAll('.cp-file input, .cp-file select')) e
 // A value set in a column: in every ticked column too when this one is ticked.
 function setField(col, f, el) {
   if (f === 'shown') { if (el.checked) delete col.hidden; else col.hidden = true; return; }
-  if (f === 'trim') { if (el.checked) col.trim = true; else delete col.trim; return; }
+  if (f === 'trim' || f === 'local') { if (el.checked) col[f] = true; else delete col[f]; return; }
   if (f === 'width' || f === 'order') {
     const n = parseInt(el.value, 10);
     if (n > 0) col[f] = f === 'order' ? n - 1 : n; else delete col[f];

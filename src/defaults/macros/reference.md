@@ -368,8 +368,17 @@ the macro at that line (`onerror continue`: it goes on, `$$error` true).
 The attributes of `csv.column`, every name and value between quotes (a number may go without):
 `name`, `type` (`"text"`, `"integer"`, `"decimal"`, `"date"`, `"boolean"`, `"auto"`), `quote` (both ends), `quoteStart`,
 `quoteEnd`, `decimal` (`"."`, `","`), `group` (the thousands sign), `pattern` (a date as written: `"yyyy-MM-dd"`),
-`format` (as shown), `align` (`"left"`, `"right"`), `trim` and `hidden` (`"true"`, `"false"`), `width` (0: fitted).
-A column named as a number is reached by its place.
+`format` (as shown), `align` (`"left"`, `"right"`), `trim`, `hidden` and `local` (`"true"`, `"false"`), `width` (0:
+fitted). A column named as a number is reached by its place.
+
+A date pattern has `yyyy yy MM M dd d HH H mm ss`, `fff` for a fraction of a second (any number of digits) and `K`
+for the zone (`Z`, `+02:00`, `+0200`); other text as it is, letters between `'`. With `local` a date with a zone is
+shown in Windows' time zone; without, as written. The value in the file stays as it is:
+
+```
+csv.column "createdAt" "type" "date" "pattern" "yyyy-MM-dd'T'HH:mm:ss.fffK" "local" "true" "format" "yyyy-MM-dd HH:mm"
+# 2024-05-01T12:34:56.789Z shows as 2024-05-01 14:34 in the Netherlands
+```
 
 `csv.columnOrder` changes the view only; `csv.writeOrder` writes the text in the order shown.
 

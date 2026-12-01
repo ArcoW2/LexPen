@@ -131,7 +131,7 @@ function csvSortValue(s, col) {
   const type = col?.type ?? 'text';
   if (type === 'integer' || type === 'decimal') { const n = csvNumber(s, col); return { ok: n !== null, v: n, s }; }
   if (type === 'date') {
-    const d = csvDate(s, col.pattern);
+    const d = csvDate(s, col.pattern, true);   // with a zone: the moment, so other zones sort in their place
     return { ok: !!d, v: d ? ((((d.y * 12 + d.M) * 31 + d.d) * 24 + d.H) * 60 + d.m) * 60 + d.s : null, s };
   }
   if (type === 'boolean') { const t = s.trim(); const v = /^(true|yes|1)$/i.test(t) ? 1 : /^(false|no|0)$/i.test(t) ? 0 : null; return { ok: v !== null, v, s }; }

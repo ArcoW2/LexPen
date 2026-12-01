@@ -441,7 +441,8 @@ every action with its key.
   detected when it opens (delimiter, quote, lines before the data, header, per column the type), and set in the
   Columns pane (View > Panels, or the column view's right-click > Columns...): delimiter (more than one character
   too), quotes (start and end may differ, per column too) and their escape, the first data line and the header line;
-  per column the type, Read as (decimal and thousands sign, a date pattern), format (`#,##0.00`, `dd-MM-yyyy`),
+  per column the type, Read as (decimal and thousands sign, a date pattern: `fff` a fraction of a second, `K` the
+  zone; Local shows a date with a zone in Windows' time zone), format (`#,##0.00`, `dd-MM-yyyy`),
   alignment, trim, shown, width and order; ticked columns take a value set in one of them; a warning counts the values
   that do not fit; the Definition tab shows it all as CSV on the Web (CSVW) text. Apply keeps it in LexPen
   (`file-columns.json`), or next to the file (the pane's Settings kept: in LexPen / next to the file;

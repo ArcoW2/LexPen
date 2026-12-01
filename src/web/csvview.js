@@ -508,7 +508,8 @@ function csvColumnBox(doc, c, x, y, cell) {
     const data = csvData(doc, docText(doc)), def = doc.csvDef, col = def.columns[c] ?? {}, shown = data.order, at = shown.indexOf(c);   // as applied just now
     const readAs = numeric(col.type)
       ? `<select data-f="decimal" title="Decimal sign">${opts(CSV_BOX_SIGNS.slice(0, 2), col.decimal ?? '.')}</select> <select data-f="group" title="Thousands sign">${opts(CSV_BOX_SIGNS, col.group ?? '')}</select>`
-      : col.type === 'date' ? `<input data-f="pattern" value="${escapeHtml(col.pattern ?? 'yyyy-MM-dd')}" title="As written in the file: yyyy yy MM M dd d HH H mm ss, 'text' as it is">`
+      : col.type === 'date' ? `<input data-f="pattern" value="${escapeHtml(col.pattern ?? 'yyyy-MM-dd')}" title="As written in the file: yyyy yy MM M dd d HH H mm ss, fff a fraction of a second, K the zone (Z, +02:00), 'text' as it is">` +
+        ` <label title="A date with its zone (K) shown in Windows' time zone"><input type="checkbox" data-f="local"${col.local ? ' checked' : ''}> Local</label>`
       : '<span class="mm-csv-box-dim">as it is</span>';
     box.innerHTML = `<div class="mm-csv-box-title">${escapeHtml(csvName(data.read, def, c))} <span class="mm-csv-box-dim">column ${c + 1}</span></div>` +
       '<div class="mm-csv-box-grid">' +
@@ -538,7 +539,7 @@ function csvColumnBox(doc, c, x, y, cell) {
     const change = () => csvChange(doc, def => {
       const col = def.columns[c];
       if (f === 'shown') { if (el.checked) delete col.hidden; else col.hidden = true; }
-      else if (f === 'trim') { if (el.checked) col.trim = true; else delete col.trim; }
+      else if (f === 'trim' || f === 'local') { if (el.checked) col[f] = true; else delete col[f]; }
       else if (f === 'width') { const n = parseInt(el.value, 10); if (n > 0) col.width = n; else delete col.width; }
       else if (f === 'name' || el.value !== '' || ['type', 'align', 'decimal', 'group'].includes(f)) col[f] = el.value;
       else delete col[f];
