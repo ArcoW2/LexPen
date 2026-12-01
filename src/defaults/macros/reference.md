@@ -249,7 +249,8 @@ a parameter `ref $list` is the caller's variable itself.
 JSON in a variable: `jsonGet($s, path)`, `jsonRemove($s, path)`, `jsonType($s, path)`, `jsonAppend($s, path, value)`,
 `jsonPrepend($s, path, value)`. A path is keys and list
 numbers between dots, a list counted from 0: `"data.iban"`, `"items.0.amount"`. A key that meets a list goes into
-every record of that list. A text that is not JSON stops the macro with an error.
+every record of that list. A `*` is any depth, none included: `"*._links"` is every `_links`, at the top and inside
+anything; `"data.*.iban"` every `iban` in `data`. A text that is not JSON stops the macro with an error.
 
 `jsonGet` gives the value at the path: a text without its quotes, a number, `true`, `null`, or an object or list as
 JSON. Nothing there gives `""`.
@@ -300,6 +301,8 @@ set $result = jsonRemove($responseBody, "items._links")
 # _links out of each record of items
 set $result = jsonRemove($responseBody, "items.0")
 # the first record out of items
+set $result = jsonRemove($responseBody, "*._links")
+# every _links, wherever it is
 ```
 
 `jsonAppend($s, path, value)` adds at the bottom, `jsonPrepend($s, path, value)` at the top. The path's last key is

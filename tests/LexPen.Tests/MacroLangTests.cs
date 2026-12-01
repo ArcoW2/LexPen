@@ -364,4 +364,16 @@ public class MacroLangTests
         Assert.Equal("type a", RunAsk("type \"a\"\nstop\ntype \"b\"", ""));
         Assert.Empty(Program("if 1 = 1 then stop \"x\"\ntype \"b\"").Problems);
     }
+
+    [Fact]
+    public void AStarInAJsonPathIsAnyDepth()
+    {
+        Assert.Equal("""{"data":{"iban":"NL01"},"items":[{"amount":12.5},{"amount":"8.00"},{"name":"c"}]}""",
+            Compact(RunJson("type jsonRemove($j, \"*._links\")")[5..]));
+        Assert.Equal("""[["_links",{"next":"y"}],["data._links",{"self":"x"}],["items.0._links",1]]""",
+            Compact(RunJson("type jsonGet($j, \"*._links\")")[5..]));
+        Assert.Equal("""[["data._links.self","x"]]""", Compact(RunJson("type jsonGet($j, \"data.*.self\")")[5..]));
+        Assert.Equal("type list", RunJson("type jsonType($j, \"*.iban\")"));
+        Assert.Equal("{}", Compact(RunJson("type jsonRemove($j, \"*\")")[5..]));
+    }
 }

@@ -29,19 +29,32 @@ const MACRO_BUILTINS = {
 
 // ---------- JSON (jsonGet, jsonRemove, jsonType, jsonAppend, jsonPrepend) ----------
 // A path is keys and list numbers between dots ("items.0.amount", counted from 0). A key that meets a list goes into
-// every record of it: jsonGet then gives [[full path, value], ...], jsonRemove removes it from each.
+// every record of it: jsonGet then gives [[full path, value], ...], jsonRemove removes it from each. A * is any depth,
+// none too: "*._links" is every _links, at the top and inside anything.
 const macroJsonParse = (s, fn) => {
   try { return JSON.parse(s); } catch (err) { throw new MacroError(`${fn}: the text is not JSON (${err.message})`); }
 };
 const macroJsonSteps = path => path === '' ? [] : String(path).split('.');
 const macroJsonIndex = (list, step) => /^\d+$/.test(step) && +step < list.length ? +step : -1;
-// Each place the steps lead to: { path, value, parent, key }; `spread` when a key went into a list's records.
+// Each place the steps lead to: { path, value, parent, key }; `spread` when a key went into a list's records or a *
+// was in the path. Each place once (a * can reach one in more ways), a place before the places inside it.
 function macroJsonWalk(root, steps) {
-  const found = [];
+  const found = [], seen = new Set();
   let spread = false;
   const walk = (node, i, at, parent, key) => {
-    if (i === steps.length) { found.push({ path: at.join('.'), value: node, parent, key }); return; }
+    if (i === steps.length) {
+      const path = at.join('.');
+      if (!seen.has(path)) { seen.add(path); found.push({ path, value: node, parent, key }); }
+      return;
+    }
     const step = steps[i];
+    if (step === '*') {   // here, or in anything below
+      spread = true;
+      walk(node, i + 1, at, parent, key);
+      if (Array.isArray(node)) node.forEach((item, n) => walk(item, i, [...at, n], node, n));
+      else if (node !== null && typeof node === 'object') for (const k of Object.keys(node)) walk(node[k], i, [...at, k], node, k);
+      return;
+    }
     if (Array.isArray(node)) {
       const n = macroJsonIndex(node, step);
       if (n >= 0) return walk(node[n], i + 1, [...at, n], node, n);
@@ -97,7 +110,7 @@ function macroJsonAdd(s, path, value, top, fn) {
 function macroJsonRemove(s, path) {
   const root = macroJsonParse(s, 'jsonRemove'), steps = macroJsonSteps(path);
   if (!steps.length) return s;
-  const { found } = macroJsonWalk(root, steps);
+  const found = macroJsonWalk(root, steps).found.filter(f => f.parent !== null);   // the whole JSON stays
   if (!found.length) return s;   // nothing there: the text as it was
   for (const f of found.reverse()) {   // the last first: list numbers before it stay right
     if (Array.isArray(f.parent)) f.parent.splice(f.key, 1); else delete f.parent[f.key];
