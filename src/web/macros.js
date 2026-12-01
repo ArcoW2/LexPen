@@ -672,12 +672,14 @@ addEventListener('mouseup', () => {
 // The editor's own key, again (editorKey "Shift-Down"): as if it were pressed in the editor.
 const EDITOR_KEY_CODES = { Backspace: 8, Tab: 9, Enter: 13, Esc: 27, Space: 32, PageUp: 33, PageDown: 34, End: 35, Home: 36,
   Left: 37, Up: 38, Right: 39, Down: 40, Insert: 45, Delete: 46 };
-// An editor key by its name ("Shift-Down") as the key event the editor takes; a name that is no key: a mistake.
+// An editor key by its name ("Shift-Down", case does not matter) as the key event the editor takes; a name that is no
+// key: a mistake.
 function editorKeyEvent(name) {
-  const parts = String(name).split('-'), base = parts.pop() || '-', mods = new Set(parts);
-  const keyCode = EDITOR_KEY_CODES[base] ?? (/^F(\d{1,2})$/.test(base) ? 111 + +base.slice(1) : /^[A-Z0-9]$/i.test(base) ? base.toUpperCase().charCodeAt(0) : null);
+  const parts = String(name).toLowerCase().split('-'), base = parts.pop() || '-', mods = new Set(parts);
+  const named = Object.entries(EDITOR_KEY_CODES).find(([k]) => k.toLowerCase() === base)?.[1];
+  const keyCode = named ?? (/^f(\d{1,2})$/.test(base) ? 111 + +base.slice(1) : /^[a-z0-9]$/.test(base) ? base.toUpperCase().charCodeAt(0) : null);
   if (keyCode == null) throw new MacroError(`"${name}" is not an editor key`);
-  return { type: 'keydown', keyCode, which: keyCode, shiftKey: mods.has('Shift'), ctrlKey: mods.has('Ctrl'), altKey: mods.has('Alt'), metaKey: mods.has('Cmd'),
+  return { type: 'keydown', keyCode, which: keyCode, shiftKey: mods.has('shift'), ctrlKey: mods.has('ctrl'), altKey: mods.has('alt'), metaKey: mods.has('cmd'),
     preventDefault() {}, stopPropagation() {} };
 }
 
