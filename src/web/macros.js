@@ -448,7 +448,19 @@ appAction('macro.window', { title: 'Macro...', hint: 'A macro\'s window: play it
 // macros-pane.js) that docks in the window's dock areas or floats in a window of its own, floating the first time; not
 // modal: the editor and the menus go on working while it is shown; a play from it runs on the document active at
 // that moment. Its window closed by hand: it stays floating, so it opens floating again.
-const macroWindow = { name: null, manage: true, selected: null, names: [], back: false };
+const macroWindow = { name: null, manage: true, selected: null, names: [], back: false, note: null, noteOf: null };
+
+// The chosen macro's note (its ## lines, macrolang.js macroNote) as HTML: simple Markdown, no HTML of its own; '' when
+// it has none. Read again each time (it may have been edited).
+let macroNoteMd = null;
+async function loadMacroNote() {
+  const name = macroWindowName(), text = name ? await macroText(name) : null;
+  if (name !== macroWindowName()) return false;   // another chosen meanwhile: that one's note comes
+  macroNoteMd ??= markdownit({ html: false, linkify: true });
+  macroWindow.note = text == null ? null : macroNoteMd.render(macroNote(text));
+  macroWindow.noteOf = name;
+  return true;
+}
 
 const macrosPane = paneChannel({ id: 'macros', page: 'macros.html', title: 'Macros', view: () => $('.mm-macros-view'),
   state: () => new Map([['look', paneLook()], ['title', { kind: 'title', text: macroWindowTitle() }], ['macros', macroWindowState()]]),
@@ -474,14 +486,22 @@ function macroWindowState() {
   const name = macroWindowName(), keys = name ? keysOf('macroRun', name) : [];
   return { kind: 'macros', manage: macroWindow.manage, name: macroWindow.name, selected: name, title: macroWindowTitle(),
     names: macroWindow.names.map(n => ({ name: n, keys: keysOf('macroRun', n).join(', ') })),
-    keyText: !name ? 'No macros yet: New recording or New macro.' : keys.length ? `Key: ${keys.join(', ')}` : 'No key.' };
+    keyText: !name ? 'No macros yet: New recording or New macro.' : keys.length ? `Key: ${keys.join(', ')}` : 'No key.',
+    note: name && macroWindow.noteOf === name ? macroWindow.note : null };
 }
 
 async function fillMacroWindow(keep) {
   macroWindow.names = await loadMacroNames();
   if (macroWindow.manage) macroWindow.selected = keep && macroWindow.names.includes(keep) ? keep : macroWindow.names[0] ?? null;
   macrosPane.send({ kind: 'title', text: macroWindowTitle() });
+  await loadMacroNote();
   macrosPane.send(macroWindowState());
+}
+
+// A macro saved from its tab: its note in the Macros window again.
+function macroSaved(path) {
+  const name = macroNameOf(path);
+  if (name !== null && name === macroWindowName() && (macrosPane.frame || macrosPane.floating)) loadMacroNote().then(ok => ok && macrosPane.send(macroWindowState()));
 }
 
 // Shown or not: hidden when docked; its window closed when floating (it stays floating).
@@ -520,7 +540,18 @@ async function macroButtonMenu(m) {
 
 async function fromMacrosPane(m) {
   if (m.kind === 'escape') return focusPane(panes[state.activePane]);
-  if (m.kind === 'select') { macroWindow.selected = m.name; return macrosPane.send(macroWindowState()); }
+  if (m.kind === 'select') {
+    macroWindow.selected = m.name;
+    macrosPane.send(macroWindowState());   // at once; its note when read
+    return (await loadMacroNote()) && macrosPane.send(macroWindowState());
+  }
+  if (m.kind === 'link') {   // a web link in a note: as one in the preview (the host opens it in the browser)
+    if (!/^https?:\/\//i.test(m.href ?? '')) return;
+    const a = Object.assign(document.createElement('a'), { href: m.href });
+    document.body.append(a);
+    a.click();
+    return a.remove();
+  }
   if (m.kind === 'buttonMenu') return macroButtonMenu(m);
   if (m.kind !== 'macro') return;
   const what = m.what, name = m.name ?? macroWindowName();

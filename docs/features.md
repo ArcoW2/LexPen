@@ -876,6 +876,9 @@ which ends a while after the last preview).
   your keys.json) and Delete. Manage... is the same window with the list of macros, and New (macro, recording).
   Close is its window's X (floating) or its tab's menu (docked). F1 lists them, and a macro's
   key plays it directly.
+- **A macro's note**: its `##` lines at the top (before the first step; `#` comments between them passed over) are
+  its note, simple Markdown, shown under the list in Macros (a bar above it drags its height, kept) or in a macro's
+  own window; read again when the macro is chosen or saved. A macro without one says how to add it.
 - **The macro editor**: a bar with Action..., Statement... (a whole block, the cursor at its first gap) and
   Variable..., Check, Run and Step; completion of actions, statements and `$$` names; mistakes underlined while
   you type (a missing `endif`, an unknown system variable), their line numbers marked; the hint of a word under the

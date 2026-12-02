@@ -185,6 +185,19 @@ function macroArithmetic(op, a, b, line) {
   return { s: formatMacroNumber(value, decimals, x), type: a.type?.kind === 'text' ? null : a.type };
 }
 
+// ---------- The note ----------
+// A macro's note (the Macros window shows it, as simple Markdown): its ## lines before the first statement, each
+// without the ## and one space after it; # comments and empty lines between them are passed over. '' when it has none.
+function macroNote(text) {
+  const out = [];
+  for (const line of String(text ?? '').split(/\r\n?|\n/)) {
+    const t = line.trim();
+    if (t.startsWith('##')) out.push(t.slice(2).replace(/^ /, ''));
+    else if (t && !t.startsWith('#')) break;
+  }
+  return out.join('\n').trim();
+}
+
 // ---------- Reading: a line into tokens ----------
 // Tokens: { t: 'str' | 'num' | 'var' | 'sys' | 'label' | 'word' | 'op', v, col, type? (a var's :type) }. A \ at the end
 // of the line (outside text and comments): `cont`, its column (the line goes on on the next, macroProgram).

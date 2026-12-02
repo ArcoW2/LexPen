@@ -2382,6 +2382,7 @@ async function saveDoc(doc, saveAs) {
   for (const tab of tabsOf(doc)) tab.stale = true;
   await showAll();
   saveSession();
+  if (typeof macroSaved === 'function') macroSaved(path);   // a macro: its note in the Macros window (macros.js)
   return true;
 }
 

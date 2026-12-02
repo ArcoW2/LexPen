@@ -6,6 +6,23 @@ line: one step over several lines. Macros are kept in `macros\` of the data fold
 (View > Macros > Manage). In the macro editor the bar has Action..., Statement... and Variable... to insert one,
 Check to list the mistakes, Run, Step and Reference (this page); Ctrl+Space completes, F1 shows this page (on a word: its entry).
 
+## The note
+
+Every macro should have a note: what it does, what it needs. Its `##` lines at the top, before the first step, are
+the note; the Macros window shows it under the list when the macro is chosen. Each line loses its `##` and one space
+after it; the rest is simple Markdown: `**bold**`, `*italic*`, `` `code` ``, lists, links (a web link opens in the
+browser), an empty `##` line between paragraphs. `#` comments and empty lines between the `##` lines are passed over;
+to the macro `##` is a comment as any other.
+
+```
+## Lists every bank connection of the Admin API result as a CSV table.
+##
+## - Needs the **Get list connections** JSON in the active tab
+## - `createdAt` is shown in local time
+# (a private remark, not in the note)
+use "Library JSON"
+```
+
 ## Text
 
 Between double quotes. Inside: `\"` is a quote, `\\` a backslash, `\n` a line break, `\t` a tab; any other `\x` is a

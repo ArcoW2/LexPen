@@ -395,4 +395,20 @@ public class MacroLangTests
         Assert.Equal("type " + Local("2024-01-15T23:30:00+02:00"), RunAsk("type localTime(\"2024-01-15 23:30+0200\")", ""));
         Assert.Equal("type 2024-05-01T12:34:56|x|", RunAsk("type localTime(\"2024-05-01T12:34:56\") & \"|\" & localTime(\"x\") & \"|\" & localTime(\"\")", ""));
     }
+
+    // A macro's note: its ## lines before the first step (# comments and empty lines passed over), without the ##.
+    [Theory]
+    [InlineData("## Lists the connections.\n## Needs **JSON**.\nscreen off", "Lists the connections.\nNeeds **JSON**.")]
+    [InlineData("# private\n\n## One\n# also private\n##\n##   - two\nset $a = 1\n## not the note", "One\n\n  - two")]
+    [InlineData("  ## indented\r\ntype \"x\"", "indented")]
+    [InlineData("# only comments\ntype \"x\"\n## after a step", "")]
+    [InlineData("", "")]
+    public void TheNoteIsTheHashHashLinesAtTheTop(string text, string note)
+    {
+        var engine = new Jint.Engine();
+        engine.Execute(Source);
+        engine.SetValue("text", text);
+        Assert.Equal(note, engine.Evaluate("macroNote(text)").ToString());
+        Assert.Equal("[]", engine.Evaluate("JSON.stringify(macroProgram(text, {}).problems)").ToString());   // a comment to the macro
+    }
 }

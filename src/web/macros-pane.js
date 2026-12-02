@@ -29,8 +29,45 @@ paneHandlers.macros = m => {
   }
   mp.title.textContent = m.title;
   mp.key.textContent = m.keyText;
+  drawNote(m);
   for (const b of document.querySelectorAll('.mp-one')) b.disabled = !chosen();
 };
+// The chosen macro's note: simple Markdown, made HTML by the window (no HTML of the note's own); none: how to add one.
+function drawNote(m) {
+  const box = document.querySelector('.mp-note'), name = m.manage ? m.selected : m.name;
+  box.hidden = !name;
+  if (!name) return;
+  if (m.note === null || m.note === undefined) { if (box.dataset.of !== name) box.innerHTML = ''; return; }   // being read
+  box.dataset.of = name;
+  box.innerHTML = m.note || '<p class="mp-note-none">No note. Lines starting with ## at the top of the macro are its note (Edit).</p>';
+}
+// A link in a note: a web link opened by the window (in the browser), no other link followed here.
+document.querySelector('.mp-note').addEventListener('click', e => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  e.preventDefault();
+  toWindow({ kind: 'link', href: a.getAttribute('href') });
+});
+// The bar above the note drags its height (kept for the next time).
+{
+  const note = document.querySelector('.mp-note'), split = document.querySelector('.mp-split');
+  try { const h = +localStorage.getItem('mp-note-height'); if (h > 0) note.style.height = h + 'px'; } catch { }
+  split.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    split.setPointerCapture(e.pointerId);
+    const y = e.clientY, h = note.offsetHeight, list = document.querySelector('.mp-list');
+    const most = h + Math.max(0, list.clientHeight - 60);   // the list keeps a few rows
+    const move = ev => { note.style.height = Math.max(30, Math.min(most, h - (ev.clientY - y))) + 'px'; };
+    const up = () => {
+      split.removeEventListener('pointermove', move);
+      split.removeEventListener('pointerup', up);
+      try { localStorage.setItem('mp-note-height', String(note.offsetHeight)); } catch { }
+    };
+    split.addEventListener('pointermove', move);
+    split.addEventListener('pointerup', up);
+  });
+}
 paneHandlers.focus = () => (mp.state?.manage ? mp.list : document.querySelector('[data-menu="play"]')).focus();
 
 // A button with a menu: its menu (`buttonMenu`, the button's place in this page), the button pressed while it is open
