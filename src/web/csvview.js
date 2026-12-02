@@ -493,6 +493,15 @@ function csvBoxDone() {
   csvBoxPending = null;
   if (p) csvRecord(p.doc, p.was, p.doc.csvDef);
 }
+// How many of a column's values a date pattern is guessed from and tried on.
+const CSV_DATE_SAMPLE = 500;
+
+// The options of the Patterns list: a heading, then each pattern with how many values it reads.
+function csvDatePatternOptions(values, current) {
+  return '<option value="">Patterns...</option>' + csvDateChoices(values, current).map(p =>
+    `<option value="${escapeHtml(p.pattern)}">${escapeHtml(p.pattern)}  (${p.guess ? 'guess, ' : ''}reads ${p.reads} of ${p.of})</option>`).join('');
+}
+
 function csvColumnBox(doc, c, x, y, cell) {
   csvBoxDone();
   document.querySelector('.mm-csv-box')?.remove();
@@ -502,14 +511,28 @@ function csvColumnBox(doc, c, x, y, cell) {
   box.className = 'mm-csv-box';
   const opts = (list, value) => list.map(([v, t]) => `<option value="${escapeHtml(v)}"${v === (value ?? '') ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('');
   const numeric = t => t === 'integer' || t === 'decimal';
-  let timer = 0;
+  let timer = 0, noGuess = false;
+  // The column's values (the first CSV_DATE_SAMPLE), to guess and try a date pattern on.
+  const values = () => csvData(doc, docText(doc)).read.rows.slice(0, CSV_DATE_SAMPLE).map(r => r.fields[c]?.text ?? '');
+  // The line under Read as: what the pattern makes of the values (or that no pattern could be guessed).
+  const check = () => {
+    const line = box.querySelector('.mm-csv-box-check'), input = box.querySelector('[data-f=pattern]');
+    if (!line || !input) return;
+    const r = noGuess ? { ok: false, text: 'no pattern reads every value' } : csvDateCheck(values(), input.value, box.querySelector('[data-f=local]')?.checked);
+    line.textContent = r.text;
+    line.classList.toggle('mm-csv-box-bad', !r.ok);
+    noGuess = false;
+  };
 
   const draw = () => {
     const data = csvData(doc, docText(doc)), def = doc.csvDef, col = def.columns[c] ?? {}, shown = data.order, at = shown.indexOf(c);   // as applied just now
     const readAs = numeric(col.type)
       ? `<select data-f="decimal" title="Decimal sign">${opts(CSV_BOX_SIGNS.slice(0, 2), col.decimal ?? '.')}</select> <select data-f="group" title="Thousands sign">${opts(CSV_BOX_SIGNS, col.group ?? '')}</select>`
       : col.type === 'date' ? `<input data-f="pattern" value="${escapeHtml(col.pattern ?? 'yyyy-MM-dd')}" title="As written in the file: yyyy yy MM M dd d HH H mm ss, fff a fraction of a second, K the zone (Z, +02:00), 'text' as it is">` +
-        ` <label title="A date with its zone (K) shown in Windows' time zone"><input type="checkbox" data-f="local"${col.local ? ' checked' : ''}> Local</label>`
+        `<div class="mm-csv-box-date"><select data-do="pattern" title="Patterns, with how many of the column's values each reads">${csvDatePatternOptions(values(), col.pattern)}</select>` +
+        ` <button type="button" data-do="guess" title="Read as filled from the column's values">Guess</button>` +
+        ` <label title="A date with its zone (K) shown in Windows' time zone"><input type="checkbox" data-f="local"${col.local ? ' checked' : ''}> Local</label></div>` +
+        '<div class="mm-csv-box-check"></div>'
       : '<span class="mm-csv-box-dim">as it is</span>';
     box.innerHTML = `<div class="mm-csv-box-title">${escapeHtml(csvName(data.read, def, c))} <span class="mm-csv-box-dim">column ${c + 1}</span></div>` +
       '<div class="mm-csv-box-grid">' +
@@ -531,6 +554,7 @@ function csvColumnBox(doc, c, x, y, cell) {
       '<button type="button" data-do="info" title="Column info: every column">Info</button>' +
       '<button type="button" data-do="more">More...</button></div>' +
       '<div class="mm-csv-box-bar"><button type="button" data-do="close">Close</button><button type="button" data-do="cancel" title="The column as it was (Esc)">Cancel</button></div>';
+    check();
   };
 
   // A value set: the column changed and shown at once (typing: a moment after the last key).
@@ -546,14 +570,23 @@ function csvColumnBox(doc, c, x, y, cell) {
       if (f === 'type') {   // its defaults: numbers and dates at the right, a decimal sign, a date pattern
         col.align = numeric(el.value) || el.value === 'date' ? 'right' : 'left';
         if (numeric(el.value)) { col.decimal ??= '.'; col.group ??= ''; }
-        if (el.value === 'date') col.pattern ??= 'yyyy-MM-dd';
+        if (el.value === 'date') col.pattern ??= csvGuessDate(values()) ?? 'yyyy-MM-dd';
       }
     });
     clearTimeout(timer);
     if (later) timer = setTimeout(change, 400);
     else { change(); if (f === 'type' || f === 'shown') { draw(); box.querySelector(`[data-f="${f}"]`)?.focus(); } }
   };
-  box.addEventListener('input', e => { if (e.target.matches('input:not([type=checkbox])')) set(e.target, true); });
+  box.addEventListener('input', e => { if (e.target.matches('input:not([type=checkbox])')) { set(e.target, true); if (e.target.dataset.f === 'pattern') check(); } });
+  box.addEventListener('change', e => {
+    if (e.target.dataset.do !== 'pattern' || !e.target.value) return;
+    const input = box.querySelector('[data-f=pattern]');
+    input.value = e.target.value;   // a pattern chosen: into Read as
+    set(input, false);
+    draw();
+    box.querySelector('[data-f=pattern]').focus();
+  });
+  box.addEventListener('change', e => { if (e.target.dataset.f === 'local') check(); });
   box.addEventListener('change', e => { if (e.target.dataset.f && (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || e.target.type === 'radio')) set(e.target, false); });
 
   const close = keep => {
@@ -572,6 +605,13 @@ function csvColumnBox(doc, c, x, y, cell) {
     if (what === 'cancel') return close(false);
     if (what === 'left' || what === 'right') csvMoveBy(doc, c, what === 'left' ? -1 : 1);
     if (what === 'fit') csvSizeToLongest(doc, c);
+    if (what === 'guess') {   // Read as filled from the values; nothing changed when no pattern reads them all
+      const input = box.querySelector('[data-f=pattern]'), g = csvGuessDate(values());
+      if (g) { input.value = g; set(input, false); }
+      draw();
+      if (!g) { noGuess = true; check(); }
+      return box.querySelector('[data-f=pattern]').focus();
+    }
     if (what === 'hide') csvHide(doc, c);
     if (what === 'info') { close(true); return showColumnInfo(doc); }
     if (what === 'more') { const r = e.target.getBoundingClientRect(); close(true); return openPopupMenu(csvViewItems(doc), r.left, r.bottom); }

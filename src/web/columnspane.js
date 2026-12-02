@@ -19,12 +19,14 @@ function colsFound(text, def, full) {
   const columns = Array.from({ length: Math.max(read.columns, def.columns.length) }, (_, c) => {
     const col = def.columns[c];
     let bad = 0, firstBad = 0, sample = '';
+    const values = [];   // the first ones, to guess and try a date pattern on (csv.js csvGuessDate)
     read.rows.forEach((r, i) => {
       const v = r.fields[c]?.text ?? '';
       if (!sample && v.trim()) sample = v;
+      if (i < 500) values.push(v.slice(0, 100));
       if (col && !csvShow(v, col).ok) { if (!bad) firstBad = i + 1; bad++; }
     });
-    return { name: read.names?.[c] ?? '', sample: sample.slice(0, 200), bad, firstBad };
+    return { name: read.names?.[c] ?? '', sample: sample.slice(0, 200), values, bad, firstBad };
   });
   return { columns, pre: read.pre.map(p => p.text.slice(0, 200)), rows: read.rows.length, partial: !full && text.length > 64 * 1024 };
 }

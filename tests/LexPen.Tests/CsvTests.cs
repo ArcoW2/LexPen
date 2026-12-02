@@ -300,6 +300,53 @@ public class CsvTests
         Assert.Equal("yyyy-MM-dd'T'HH:mm:ss.fffK", col.GetProperty("pattern").GetString());
     }
 
+    // Guess (the column box, the Columns window): the pattern that reads every value, or null.
+    [Theory]
+    [InlineData("['2026-11-24T07:11:16.4685252+00:00', '2026-11-25T08:00:00.1+00:00']", "yyyy-MM-dd'T'HH:mm:ss.fffK")]
+    [InlineData("['24-11-2026', '01-12-2026']", "dd-MM-yyyy")]
+    [InlineData("['1-2-2026', '24-11-2026']", "d-M-yyyy")]
+    [InlineData("['11/24/2026', '12/01/2026']", "MM/dd/yyyy")]   // a second part above 12: month first
+    [InlineData("['03/04/2026']", "dd/MM/yyyy")]                 // either way: day first
+    [InlineData("['24.11.2026 07:11', '25.11.2026 8:05']", "dd.MM.yyyy H:mm")]
+    [InlineData("['24-11-26 07:11:16']", "dd-MM-yy HH:mm:ss")]
+    [InlineData("['2026/11/24', '2026/11/25']", "yyyy/MM/dd")]
+    [InlineData("['20261124']", "yyyyMMdd")]
+    [InlineData("['07:11', '23:59']", "HH:mm")]
+    [InlineData("['24-11-2026 07:11', '25-11-2026']", null)]     // a time in one, not in the other
+    [InlineData("['32-13-2026']", null)]
+    [InlineData("['hello']", null)]
+    [InlineData("[' ', '']", null)]
+    public void AGuessedDatePattern(string values, string? pattern) =>
+        Assert.Equal(pattern, Js($"csvGuessDate({values})").ValueKind == JsonValueKind.Null ? null : Js($"csvGuessDate({values})").GetString());
+
+    [Fact]
+    public void DateChoicesHaveTheGuessFirstThenWhatReadsMost()
+    {
+        var list = Js("csvDateChoices(['2026-11-24T07:11:16.4685252+00:00', ''], 'yyyy-MM-dd')");
+        Assert.Equal("yyyy-MM-dd'T'HH:mm:ss.fffK", list[0].GetProperty("pattern").GetString());
+        Assert.True(list[0].GetProperty("guess").GetBoolean());
+        Assert.Equal(1, list[0].GetProperty("reads").GetInt32());
+        Assert.Equal(1, list[0].GetProperty("of").GetInt32());
+        Assert.Equal(0, list[1].GetProperty("reads").GetInt32());   // nothing else reads it: the list's order
+        Assert.Equal(1, list.EnumerateArray().Count(p => p.GetProperty("pattern").GetString() == "yyyy-MM-dd"));   // once
+    }
+
+    [Fact]
+    public void ADateCheckShowsTheFirstValueReadOrTheFirstThatDoesNot()
+    {
+        Assert.Equal("24-11-2026 07:11 -> 2026-11-24 07:11:00", Js("csvDateCheck(['24-11-2026 07:11'], 'dd-MM-yyyy HH:mm')").GetProperty("text").GetString());
+        var bad = Js("csvDateCheck(['24-11-2026', '2026-11-25'], 'dd-MM-yyyy')");
+        Assert.False(bad.GetProperty("ok").GetBoolean());
+        Assert.Equal("does not read: 2026-11-25", bad.GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void ADayMonthYearColumnWithOneDigitPartsIsDetectedAsDate()
+    {
+        var col = Js("var t = 'id,when\\n1,1-2-2026\\n2,24-11-2026\\n';", "csvDetect(t)").GetProperty("columns")[1];
+        Assert.Equal("d-M-yyyy", col.GetProperty("pattern").GetString());
+    }
+
     [Fact]
     public void ADefinitionRoundTripsThroughCsvw()
     {

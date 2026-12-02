@@ -102,6 +102,7 @@ function drawColumns(keepFocus) {
   // Typing in the list: only what the window found changes (samples, warnings), so the field keeps the focus.
   if (keepFocus && body.contains(document.activeElement) && body.rows.length === cols.length) {
     [...body.rows].forEach((tr, i) => { tr.querySelector('.cp-sample').textContent = found[i]?.sample ?? ''; tr.querySelector('.cp-w').innerHTML = warn(i); });
+    drawChecks();
     return;
   }
   $c('.cp-list thead').innerHTML = `<tr><th><input type="checkbox" class="cp-tick-all" title="Tick all"${cp.ticked.size && cp.ticked.size === cols.length ? ' checked' : ''}></th>` +
@@ -113,7 +114,10 @@ function drawColumns(keepFocus) {
     const readAs = numeric(c.type)
       ? `<select data-f="decimal" title="Decimal sign">${options(SIGNS.slice(0, 2), c.decimal ?? '.')}</select> <select data-f="group" title="Thousands sign">${options(SIGNS, c.group ?? '')}</select>`
       : c.type === 'date' ? `<input class="cp-text" data-f="pattern" value="${esc(c.pattern ?? 'yyyy-MM-dd')}" title="As written in the file: yyyy yy MM M dd d HH H mm ss, fff a fraction of a second, K the zone (Z, +02:00), 'text' as it is">` +
-        ` <label title="A date with its zone (K) shown in Windows' time zone"><input type="checkbox" data-f="local"${c.local ? ' checked' : ''}> Local</label>` : '';
+        `<select class="cp-patterns" data-do="pattern" title="Patterns, with how many of the column's values each reads">${patternOptions(i, c.pattern)}</select>` +
+        ` <button type="button" data-do="guess" title="Read as filled from the column's values">Guess</button>` +
+        ` <label title="A date with its zone (K) shown in Windows' time zone"><input type="checkbox" data-f="local"${c.local ? ' checked' : ''}> Local</label>` +
+        `<div class="cp-check" data-check="${i}"></div>` : '';
     return `<tr data-i="${i}"${cp.ticked.has(i) ? ' class="cp-ticked"' : ''}>` +
       `<td><input type="checkbox" class="cp-tick"${cp.ticked.has(i) ? ' checked' : ''}></td><td class="cp-n">${i + 1}</td>` +
       `<td><input class="cp-text" data-f="name" value="${esc(c.name)}" placeholder="${esc(found[i]?.name || `Column ${i + 1}`)}"></td>` +
@@ -129,6 +133,26 @@ function drawColumns(keepFocus) {
       `<td><input class="cp-num" type="number" min="1" data-f="order" value="${c.order === undefined ? '' : c.order + 1}"></td>` +
       `<td class="cp-w">${warn(i)}</td></tr>`;
   }).join('');
+  drawChecks();
+}
+
+// A date column's values (the first ones the window sent), to guess and try a pattern on.
+const dateValues = i => cp.found?.columns?.[i]?.values ?? [];
+
+function patternOptions(i, current) {
+  return '<option value="">Patterns...</option>' + csvDateChoices(dateValues(i), current).map(p =>
+    `<option value="${esc(p.pattern)}">${esc(p.pattern)}  (${p.guess ? 'guess, ' : ''}reads ${p.reads} of ${p.of})</option>`).join('');
+}
+
+// The line under a date column's Read as: what its pattern makes of the values; `none`: no pattern could be guessed.
+function drawChecks(none) {
+  for (const line of document.querySelectorAll('.cp-check')) {
+    const i = +line.dataset.check, col = cp.draft.columns[i];
+    const r = none === i ? { ok: false, text: 'no pattern reads every value' } : csvDateCheck(dateValues(i), col?.pattern ?? 'yyyy-MM-dd', col?.local);
+    line.textContent = r.text;
+    line.title = r.text;
+    line.classList.toggle('cp-bad', !r.ok);
+  }
 }
 
 function warn(i) {
@@ -181,8 +205,27 @@ function setField(col, f, el) {
   if (f === 'type') {   // its defaults: numbers and dates at the right, a decimal sign, a date pattern
     col.align = numeric(el.value) || el.value === 'date' ? 'right' : 'left';
     if (numeric(el.value)) { col.decimal ??= '.'; col.group ??= ''; }
-    if (el.value === 'date') col.pattern ??= 'yyyy-MM-dd';
+    if (el.value === 'date') col.pattern ??= csvGuessDate(dateValues(cp.draft.columns.indexOf(col))) ?? 'yyyy-MM-dd';
   }
+}
+
+// Patterns...: the one chosen into Read as; Guess: Read as filled from the values (nothing changed when none fits).
+$c('.cp-list').addEventListener('change', e => {
+  if (e.target.dataset.do !== 'pattern' || !e.target.value) return;
+  e.stopImmediatePropagation();
+  usePattern(e.target.closest('tr[data-i]'), e.target.value);
+});
+$c('.cp-list').addEventListener('click', e => {
+  if (e.target.closest('button')?.dataset.do !== 'guess') return;
+  const tr = e.target.closest('tr[data-i]'), i = +tr.dataset.i, g = csvGuessDate(dateValues(i));
+  if (g) usePattern(tr, g);
+  else drawChecks(i);
+});
+function usePattern(tr, pattern) {
+  const input = tr.querySelector('[data-f=pattern]');
+  input.value = pattern;
+  input.dispatchEvent(new Event('change', { bubbles: true }));   // as typed: ticked columns too, tried on the text
+  input.focus();
 }
 
 $c('.cp-list').addEventListener('change', e => listChanged(e));
@@ -211,6 +254,7 @@ function listChanged(e) {
     const other = $c(`tr[data-i="${t}"] [data-f="${f}"]`);
     if (other && other !== el) { if (other.type === 'checkbox') other.checked = el.checked; else other.value = el.value; }
   }
+  if (f === 'pattern' || f === 'local') drawChecks();
   if (['type', 'decimal', 'group', 'pattern', 'quote', 'quoteEnd', 'trim'].includes(f)) probe();
 }
 

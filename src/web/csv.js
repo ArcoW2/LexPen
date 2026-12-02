@@ -142,17 +142,8 @@ function csvDetectColumn(values, name) {
   if (!v.length) return col;
   if (v.every(s => /^[+-]?\d+$/.test(s))) return { ...col, type: 'integer', align: 'right' };
   if (v.every(s => /^(true|false|yes|no)$/i.test(s))) return { ...col, type: 'boolean' };
-  const iso = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i, dmy = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})$/;
-  if (v.every(s => iso.test(s))) {
-    // The time as the first value with one writes it: seconds, a fraction (fff), a zone (K).
-    const time = v.find(s => s.length > 10), t = time && /^.{10}(.)\d{2}:\d{2}(:\d{2})?(\.\d+)?(.*)$/.exec(time);
-    return { ...col, type: 'date', align: 'right', pattern: 'yyyy-MM-dd' + (t ? (t[1] === ' ' ? ' ' : "'T'") + 'HH:mm' +
-      (t[2] ? ':ss' : '') + (t[3] ? '.fff' : '') + (t[4] ? 'K' : '') : '') };
-  }
-  if (v.every(s => dmy.test(s))) {
-    const sep = v[0].match(dmy)[2];
-    return { ...col, type: 'date', align: 'right', pattern: `dd${sep}MM${sep}yyyy` };
-  }
+  const pattern = csvGuessDate(v);
+  if (pattern?.includes('y')) return { ...col, type: 'date', align: 'right', pattern };   // a time alone stays text
   // A decimal: the sign that ends a number with fewer than three digits after it, or after a single one.
   if (v.every(s => /^[+-]?\d[\d.,' ]*$/.test(s) && /\d$/.test(s))) {
     const comma = v.some(s => /,\d{1,2}$|,\d{4,}$/.test(s) || (/,\d+$/.test(s) && /\.\d{3}/.test(s)));
@@ -160,6 +151,72 @@ function csvDetectColumn(values, name) {
     return { ...col, type: 'decimal', align: 'right', decimal, group };
   }
   return col;
+}
+
+// The date pattern (Read as) that reads the values, or null. ISO (2026-11-24T07:11:16.4685252+00:00): as the first
+// value with a time writes it. Day, month and year (24-11-2026 07:11, 11/24/2026): day first unless a second part
+// above 12 says month first; one-digit parts as d, M, H. Also yyyy/MM/dd, yyyyMMdd and a time alone (HH:mm:ss).
+function csvGuessDate(values) {
+  const v = values.map(s => s.trim()).filter(s => s !== '');
+  if (!v.length) return null;
+  const iso = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i;
+  if (v.every(s => iso.test(s))) {
+    // The time as the first value with one writes it: seconds, a fraction (fff), a zone (K).
+    const time = v.find(s => s.length > 10), t = time && /^.{10}(.)\d{2}:\d{2}(:\d{2})?(\.\d+)?(.*)$/.exec(time);
+    return 'yyyy-MM-dd' + (t ? (t[1] === ' ' ? ' ' : "'T'") + 'HH:mm' + (t[2] ? ':ss' : '') + (t[3] ? '.fff' : '') + (t[4] ? 'K' : '') : '');
+  }
+  const reads = p => v.every(s => csvDate(s, p)) ? p : null;
+  // The time after a date (' 07:11:16', or '' when there is none) in every value: ' HH:mm', ' H:mm:ss', ...; null when
+  // some values have one and others not, or some have seconds and others not.
+  const timeOf = rests => {
+    if (rests.every(r => r === '')) return '';
+    const t = rests.map(r => /^ (\d{1,2}):\d{2}(:\d{2})?$/.exec(r));
+    if (!t.every(Boolean) || (t.some(c => c[2]) && !t.every(c => c[2]))) return null;
+    return ' ' + (t.some(c => c[1].length === 1) ? 'H' : 'HH') + ':mm' + (t[0][2] ? ':ss' : '');
+  };
+  const dmy = v.map(s => /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})( .*)?$/.exec(s));
+  if (dmy.every(m => m && m[2] === dmy[0][2] && m[4].length === dmy[0][4].length)) {
+    const t = timeOf(dmy.map(m => m[5] ?? ''));
+    if (t === null) return null;
+    // Day first, unless a second part above 12 (and none in the first) says the month comes first.
+    const monthFirst = dmy.some(m => +m[3] > 12) && !dmy.some(m => +m[1] > 12);
+    const width = (k, one, two) => dmy.some(m => m[k].length === 1) ? one : two;
+    const d = width(monthFirst ? 3 : 1, 'd', 'dd'), M = width(monthFirst ? 1 : 3, 'M', 'MM'), sep = dmy[0][2];
+    return reads((monthFirst ? M + sep + d : d + sep + M) + sep + (dmy[0][4].length === 4 ? 'yyyy' : 'yy') + t);
+  }
+  const ymd = v.map(s => /^\d{4}([/.])\d{2}\1\d{2}( .*)?$/.exec(s));
+  if (ymd.every(m => m && m[1] === ymd[0][1])) {
+    const t = timeOf(ymd.map(m => m[2] ?? ''));
+    return t === null ? null : reads(`yyyy${ymd[0][1]}MM${ymd[0][1]}dd` + t);
+  }
+  if (v.every(s => /^\d{8}$/.test(s))) return reads('yyyyMMdd');
+  const t = timeOf(v.map(s => ' ' + s));
+  return t ? reads(t.slice(1)) : null;
+}
+
+// Read as patterns to choose from for a date column (the column box, the Columns window).
+const CSV_DATE_PATTERNS = ["yyyy-MM-dd'T'HH:mm:ss.fffK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss", 'yyyy-MM-dd HH:mm:ss',
+  'yyyy-MM-dd HH:mm', 'yyyy-MM-dd', 'dd-MM-yyyy HH:mm:ss', 'dd-MM-yyyy HH:mm', 'dd-MM-yyyy', 'd-M-yyyy', 'dd/MM/yyyy HH:mm',
+  'dd/MM/yyyy', 'MM/dd/yyyy HH:mm', 'MM/dd/yyyy', 'M/d/yyyy', 'dd.MM.yyyy HH:mm', 'dd.MM.yyyy', 'yyyy/MM/dd', 'yyyyMMdd',
+  'HH:mm:ss', 'HH:mm'];
+
+// The patterns with how many values each reads: the guess first, then by values read (most first, the list's order
+// when equal). [{ pattern, reads, of, guess }]
+function csvDateChoices(values, current) {
+  const v = values.filter(s => s.trim() !== ''), guess = csvGuessDate(v);
+  const list = [...new Set([guess, current, ...CSV_DATE_PATTERNS].filter(Boolean))];
+  return list.map((pattern, i) => ({ pattern, reads: v.filter(s => csvDate(s, pattern)).length, of: v.length, guess: pattern === guess, i }))
+    .sort((a, b) => (b.guess - a.guess) || (b.reads - a.reads) || (a.i - b.i)).map(({ i, ...c }) => c);
+}
+
+// A line on what a pattern makes of the values: the first value and how it reads, or the first that does not read.
+function csvDateCheck(values, pattern, local) {
+  const v = values.filter(s => s.trim() !== '');
+  if (!v.length) return { ok: true, text: 'no values to try' };
+  const bad = v.find(s => !csvDate(s, pattern, local));
+  if (bad !== undefined) return { ok: false, text: `does not read: ${bad.trim()}` };
+  const d = csvDate(v[0], pattern, local);
+  return { ok: true, text: `${v[0].trim()} -> ${csvFormatDate(d, 'yyyy-MM-dd HH:mm:ss' + (d.ms ? '.fff' : ''))}` };
 }
 
 // A kept definition fitted to the file as it is now (3.4): its columns go to the columns that are still there by

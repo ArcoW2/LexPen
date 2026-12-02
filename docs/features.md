@@ -442,7 +442,9 @@ every action with its key.
   Columns pane (View > Panels, or the column view's right-click > Columns...): delimiter (more than one character
   too), quotes (start and end may differ, per column too) and their escape, the first data line and the header line;
   per column the type, Read as (decimal and thousands sign, a date pattern: `fff` a fraction of a second, `K` the
-  zone; Local shows a date with a zone in Windows' time zone), format (`#,##0.00`, `dd-MM-yyyy`),
+  zone; Local shows a date with a zone in Windows' time zone; Patterns... lists common patterns with how many of the
+  column's values each reads, Guess fills it from the values, the line below shows the first value as read or the
+  first that does not read; choosing Date fills an empty Read as with the guess), format (`#,##0.00`, `dd-MM-yyyy`),
   alignment, trim, shown, width and order; ticked columns take a value set in one of them; a warning counts the values
   that do not fit; the Definition tab shows it all as CSV on the Web (CSVW) text. Apply keeps it in LexPen
   (`file-columns.json`), or next to the file (the pane's Settings kept: in LexPen / next to the file;

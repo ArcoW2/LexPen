@@ -40,6 +40,9 @@
   .cp-list input.cp-sign { width: 3ch; text-align: center; }
   .cp-list input.cp-num { width: 5ch; }
   .cp-warn { color: var(--warning); cursor: help; }
+  .cp-list select.cp-patterns { max-width: 3ch; }
+  .cp-check { font-size: 90%; color: var(--fg-dim); max-width: 34ch; overflow: hidden; text-overflow: ellipsis; }
+  .cp-check.cp-bad { color: var(--warning); }
   .cp-def { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 10px; gap: 4px; }
   .cp-def textarea { flex: 1; resize: none; font-family: var(--editor-font, Consolas, monospace); font-size: calc(12px * var(--ui-scale, 1)); padding: 4px; white-space: pre; }
   .cp-def-error { color: var(--warning); min-height: 1.3em; }
