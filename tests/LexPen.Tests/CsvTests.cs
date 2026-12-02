@@ -340,6 +340,37 @@ public class CsvTests
         Assert.Equal("does not read: 2026-11-25", bad.GetProperty("text").GetString());
     }
 
+    // Replace: every value of the column through a regular expression before it is read; the header as it is.
+    [Fact]
+    public void AColumnsReplaceChangesItsValuesBeforeTheyAreRead()
+    {
+        const string setup = "var t = 'id,closed\\n1,null\\n2,24-11-2026\\n3, null \\n'; " +
+            "var d = csvDefinition({ columns: [{ name: 'id' }, { name: 'closed', type: 'date', pattern: 'dd-MM-yyyy', trim: true, replace: '^null$' }] });";
+        Assert.Equal("[\"\",\"24-11-2026\",\"\"]", Js(setup, "csvRead(t, d).rows.map(r => r.fields[1].text)").GetRawText());
+        Assert.Equal("dd-MM-yyyy", Js(setup, "csvGuessDate(csvRead(t, d).rows.map(r => r.fields[1].text))").GetString());
+        Assert.Equal("[\"id\",\"closed\"]", Js(setup.Replace("^null$", "^\\\\w+$"), "csvRead(t, d).names").GetRawText());   // the header as it is
+        Assert.Equal("[\"x24\",\"x11\"]", Js("var d = csvDefinition({ columns: [{ replace: '(\\\\d+)-.*', replaceWith: 'x$1' }] });",
+            "csvRead('h\\n24-11\\n11-2\\n', d).rows.map(r => r.fields[0].text)").GetRawText());
+        // Not a regular expression: not used.
+        Assert.Equal("[\"a(\"]", Js("var d = csvDefinition({ columns: [{ replace: '(' }] });", "csvRead('h\\na(\\n', d).rows.map(r => r.fields[0].text)").GetRawText());
+    }
+
+    [Fact]
+    public void ReplaceIsAStepRecordedAndKeptInCsvw()
+    {
+        const string setup = "var t = 'id,closed\\n1,null\\n'; var d = csvDefinition({ columns: [{ name: 'id' }, { name: 'closed' }] });";
+        var after = Js(setup, "csvStep(d, 'column', ['closed', 'replace', 'null', 'replaceWith', '-'], t).def.columns[1]");
+        Assert.Equal("null", after.GetProperty("replace").GetString());
+        Assert.Equal("-", after.GetProperty("replaceWith").GetString());
+        Assert.StartsWith("replace: not a regular expression", Js(setup, "csvStep(d, 'column', ['closed', 'replace', '('], t).error").GetString());
+        Assert.False(Js(setup, "csvStep(csvStep(d, 'column', ['closed', 'replace', 'null'], t).def, 'column', ['closed', 'replace', ''], t).def.columns[1]").TryGetProperty("replace", out _));
+        Assert.Equal("[{\"action\":\"column\",\"values\":[\"closed\",\"replace\",\"null\"]}]",
+            Js(setup, "csvSteps(d, csvStep(d, 'column', ['closed', 'replace', 'null'], t).def, t)").GetRawText());
+        var back = Js(setup, "csvwRead(csvwWrite(csvStep(d, 'column', ['closed', 'replace', '^null$', 'replaceWith', 'x'], t).def, 'a.csv')).columns[1]");
+        Assert.Equal("^null$", back.GetProperty("replace").GetString());
+        Assert.Equal("x", back.GetProperty("replaceWith").GetString());
+    }
+
     [Fact]
     public void ADayMonthYearColumnWithOneDigitPartsIsDetectedAsDate()
     {

@@ -7,7 +7,8 @@
 // data, the header line included), header (which of those lines holds the names, 1-based; 0: none), trim,
 // columns: [{ name, type ('text', 'integer', 'decimal', 'date', 'boolean', 'auto'), quote, quoteEnd, decimal, group,
 // pattern (a date as written in the file), local (a date with a zone shown in Windows' time zone), format (as shown),
-// align ('left', 'right'), trim, hidden, width, order }] }.
+// align ('left', 'right'), trim, replace (a regular expression) and replaceWith (each value read through it, before
+// its type), hidden, width, order }] }.
 
 const CSV_TYPES = ['text', 'integer', 'decimal', 'date', 'boolean', 'auto'];
 const CSV_DELIMITERS = [',', ';', '\t', '|'];
@@ -30,8 +31,9 @@ function csvNextLine(text, at) {
 }
 
 // One row from `at`: { fields: [{ text, start, end, quoted }], next (where the next row starts), problem (an end quote
-// that never came: the row ends at the line it started on) }. `quoteOf(i)`: the start and end quote of field i.
-function csvRow(text, at, def, quoteOf) {
+// that never came: the row ends at the line it started on) }. `quoteOf(i)`: the start and end quote of field i;
+// `fix(i, value)`: the value as read (a column's replace), none for the header.
+function csvRow(text, at, def, quoteOf, fix = (i, v) => v) {
   const fields = [], dl = def.delimiter || ',', trim = i => def.trim || def.columns?.[i]?.trim;
   let pos = at, problem = false;
   for (;;) {
@@ -62,7 +64,7 @@ function csvRow(text, at, def, quoteOf) {
     } else {
       while (pos < text.length && !text.startsWith(dl, pos) && !csvLineEnd(text, pos)) value += text[pos++];
     }
-    fields.push({ text: trim(i) ? value.trim() : value, start, end: pos, quoted });
+    fields.push({ text: fix(i, trim(i) ? value.trim() : value), start, end: pos, quoted });
     if (pos < text.length && text.startsWith(dl, pos)) { pos += dl.length; continue; }
     const n = csvLineEnd(text, pos);
     return { fields, next: pos + n, problem };
@@ -85,9 +87,10 @@ function csvRead(text, def) {
   }
   const headerLine = def.header > 0 ? pre[def.header - 1] : null;
   const names = headerLine ? csvRow(text, headerLine.start, def, quoteOf).fields.map(f => f.text) : null;
-  const rows = [];
+  const rows = [], res = (def.columns ?? []).map(c => csvReplacer(c));
+  const fix = (i, v) => res[i] ? v.replace(res[i], res[i].with) : v;
   while (pos < text.length) {
-    const row = csvRow(text, pos, def, quoteOf);
+    const row = csvRow(text, pos, def, quoteOf, fix);
     rows.push({ start: pos, fields: row.fields, problem: row.problem });
     if (row.next <= pos) break;
     pos = row.next;
@@ -95,6 +98,18 @@ function csvRead(text, def) {
   let columns = names?.length ?? 0;
   for (const r of rows) if (r.fields.length > columns) columns = r.fields.length;
   return { pre, names, rows, columns };
+}
+
+// A column's replace as a RegExp (every match, its replaceWith in .with; $1 a group), or null: none set, or not a
+// regular expression (csvRegexError says why).
+function csvReplacer(col) {
+  if (!col?.replace || csvRegexError(col.replace)) return null;
+  const re = new RegExp(col.replace, 'g');
+  re.with = col.replaceWith ?? '';
+  return re;
+}
+function csvRegexError(pattern) {
+  try { new RegExp(pattern, 'g'); return null; } catch (err) { return err.message; }
 }
 
 // ---------- Detecting ----------
@@ -337,7 +352,7 @@ function csvShow(raw, col) {
 // gives the steps from one definition to another (what a recording writes). `text`: the document's, for the columns
 // (their number and the header's names, from its first part as csvFit reads it).
 const CSV_FILE_STEPS = ['delimiter', 'header', 'firstDataLine', 'quote', 'escape'];
-const CSV_COLUMN_ATTRS = ['name', 'type', 'quote', 'quoteStart', 'quoteEnd', 'decimal', 'group', 'pattern', 'local', 'format', 'align', 'trim', 'hidden', 'width'];
+const CSV_COLUMN_ATTRS = ['name', 'type', 'quote', 'quoteStart', 'quoteEnd', 'replace', 'replaceWith', 'decimal', 'group', 'pattern', 'local', 'format', 'align', 'trim', 'hidden', 'width'];
 const csvSample = text => text.slice(0, 64 * 1024);
 
 // The columns of the file by the definition: their number and each one's name as the view shows it.
@@ -431,6 +446,9 @@ function csvStep(def, action, values, text) {
           const n = csvWhole(raw);
           if (n === null || n < 0) return fail(`the width is a number of characters (0: fitted), not "${s}"`);
           if (n) col.width = n; else delete col.width;
+        } else if (key === 'replace' || key === 'replaceWith') {
+          if (key === 'replace' && s && csvRegexError(s)) return fail(`replace: not a regular expression (${csvRegexError(s)})`);
+          if (s) col[key] = s; else delete col[key];
         } else col[key] = s;   // name, pattern, format
       }
       return { def: d };
@@ -488,7 +506,7 @@ function csvSteps(before, after, text) {
       else { if (changedStart) pairs.push('quoteStart', qs); if (changedEnd) pairs.push('quoteEnd', qe); }
     }
     for (const k of ['decimal', 'group']) if (a[k] !== undefined && !same(a[k], b[k])) pairs.push(k, a[k]);
-    for (const k of ['pattern', 'format']) if (!same(a[k], b[k])) pairs.push(k, a[k] ?? '');   // cleared: "" (as unset)
+    for (const k of ['replace', 'replaceWith', 'pattern', 'format']) if (!same(a[k], b[k])) pairs.push(k, a[k] ?? '');   // cleared: "" (as unset)
     if (a.align !== undefined && !same(a.align, b.align ?? 'left')) pairs.push('align', a.align);
     for (const k of ['trim', 'hidden', 'local']) if (!!a[k] !== !!b[k]) pairs.push(k, a[k] ? 'true' : 'false');
     if ((a.width || 0) !== (b.width || 0)) pairs.push('width', a.width || 0);
@@ -547,6 +565,8 @@ function csvwWrite(def, fileName) {
     if (c.order !== undefined) out['lexpen:order'] = c.order;
     if (c.trim) out['lexpen:trim'] = true;
     if (c.local) out['lexpen:local'] = true;
+    if (c.replace) out['lexpen:replace'] = c.replace;
+    if (c.replaceWith) out['lexpen:replaceWith'] = c.replaceWith;
     if (c.quote !== undefined) Object.assign(out, { 'lexpen:quote': c.quote, 'lexpen:quoteEnd': c.quoteEnd ?? c.quote });
     return out;
   });
@@ -587,6 +607,8 @@ function csvwRead(json) {
     if (c.suppressOutput) col.hidden = true;
     if (c['lexpen:trim']) col.trim = true;
     if (c['lexpen:local']) col.local = true;
+    if (c['lexpen:replace']) col.replace = c['lexpen:replace'];
+    if (c['lexpen:replaceWith']) col.replaceWith = c['lexpen:replaceWith'];
     if (c['lexpen:quote'] !== undefined) Object.assign(col, { quote: c['lexpen:quote'], quoteEnd: c['lexpen:quoteEnd'] });
     return col;
   });

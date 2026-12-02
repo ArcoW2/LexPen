@@ -1097,6 +1097,8 @@ body { --col-guide: color-mix(in srgb, var(--col-guide-colour, var(--border)) va
 .mm-csv-box-date select { max-width: 18ch; }
 .mm-csv-box-check { margin-top: 2px; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-dim); font-size: 90%; }
 .mm-csv-box-check.mm-csv-box-bad { color: var(--caution); }
+.mm-csv-box-re { width: 10ch; }
+.mm-csv-box input.mm-csv-box-bad { border-color: var(--caution); }
 .mm-csv-box-actions { display: flex; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .mm-csv-box-actions [data-do=more] { margin-left: auto; }
 .mm-csv-box-bar { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }

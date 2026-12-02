@@ -523,6 +523,13 @@ function csvColumnBox(doc, c, x, y, cell) {
     line.classList.toggle('mm-csv-box-bad', !r.ok);
     noGuess = false;
   };
+  // Replace marked when it is no regular expression (then not used), with why in its tip.
+  const reCheck = () => {
+    const input = box.querySelector('[data-f=replace]'), why = input && csvRegexError(input.value);
+    if (!input) return;
+    input.classList.toggle('mm-csv-box-bad', !!why);
+    input.title = why ? `Not a regular expression: ${why}` : 'A regular expression; every match in a value is replaced before the value is read as its type ($1: a group)';
+  };
 
   const draw = () => {
     const data = csvData(doc, docText(doc)), def = doc.csvDef, col = def.columns[c] ?? {}, shown = data.order, at = shown.indexOf(c);   // as applied just now
@@ -540,6 +547,8 @@ function csvColumnBox(doc, c, x, y, cell) {
       `<label>Type</label><div><select data-f="type">${opts(CSV_BOX_TYPES, col.type ?? 'text')}</select></div>` +
       `<label>Quotes</label><div><input class="mm-csv-box-sign" data-f="quote" value="${escapeHtml(col.quote ?? '')}" placeholder="${escapeHtml(def.quote)}" title="Start quote; empty: the file's">` +
         ` <input class="mm-csv-box-sign" data-f="quoteEnd" value="${escapeHtml(col.quoteEnd ?? '')}" placeholder="${escapeHtml(def.quoteEnd ?? def.quote)}" title="End quote; empty: the file's"></div>` +
+      `<label>Replace</label><div><input class="mm-csv-box-re" data-f="replace" value="${escapeHtml(col.replace ?? '')}" placeholder="regex" title="A regular expression; every match in a value is replaced before the value is read as its type ($1: a group)">` +
+        ` with <input class="mm-csv-box-re" data-f="replaceWith" value="${escapeHtml(col.replaceWith ?? '')}" placeholder="nothing" title="What a match becomes; empty: nothing"></div>` +
       `<label>Read as</label><div>${readAs}</div>` +
       `<label>Format</label><input data-f="format" value="${escapeHtml(col.format ?? '')}" placeholder="${numeric(col.type) ? '#,##0.00' : col.type === 'date' ? 'yyyy-MM-dd' : 'as read'}" title="How the view shows it; empty: as read">` +
       `<label>Align</label><div>${['left', 'right'].map(a => `<label><input type="radio" name="mm-csv-box-align" data-f="align" value="${a}"${(col.align ?? 'left') === a ? ' checked' : ''}> ${a}</label>`).join(' ')}` +
@@ -555,6 +564,7 @@ function csvColumnBox(doc, c, x, y, cell) {
       '<button type="button" data-do="more">More...</button></div>' +
       '<div class="mm-csv-box-bar"><button type="button" data-do="close">Close</button><button type="button" data-do="cancel" title="The column as it was (Esc)">Cancel</button></div>';
     check();
+    reCheck();
   };
 
   // A value set: the column changed and shown at once (typing: a moment after the last key).
@@ -577,7 +587,7 @@ function csvColumnBox(doc, c, x, y, cell) {
     if (later) timer = setTimeout(change, 400);
     else { change(); if (f === 'type' || f === 'shown') { draw(); box.querySelector(`[data-f="${f}"]`)?.focus(); } }
   };
-  box.addEventListener('input', e => { if (e.target.matches('input:not([type=checkbox])')) { set(e.target, true); if (e.target.dataset.f === 'pattern') check(); } });
+  box.addEventListener('input', e => { if (e.target.matches('input:not([type=checkbox])')) { set(e.target, true); if (e.target.dataset.f === 'pattern') check(); if (e.target.dataset.f === 'replace') reCheck(); } });
   box.addEventListener('change', e => {
     if (e.target.dataset.do !== 'pattern' || !e.target.value) return;
     const input = box.querySelector('[data-f=pattern]');

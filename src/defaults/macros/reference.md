@@ -367,9 +367,19 @@ the macro at that line (`onerror continue`: it goes on, `$$error` true).
 
 The attributes of `csv.column`, every name and value between quotes (a number may go without):
 `name`, `type` (`"text"`, `"integer"`, `"decimal"`, `"date"`, `"boolean"`, `"auto"`), `quote` (both ends), `quoteStart`,
-`quoteEnd`, `decimal` (`"."`, `","`), `group` (the thousands sign), `pattern` (a date as written: `"yyyy-MM-dd"`),
-`format` (as shown), `align` (`"left"`, `"right"`), `trim`, `hidden` and `local` (`"true"`, `"false"`), `width` (0:
-fitted). A column named as a number is reached by its place.
+`quoteEnd`, `replace` (a regular expression) and `replaceWith` (what a match becomes; `""`: nothing), `decimal`
+(`"."`, `","`), `group` (the thousands sign), `pattern` (a date as written: `"yyyy-MM-dd"`), `format` (as shown),
+`align` (`"left"`, `"right"`), `trim`, `hidden` and `local` (`"true"`, `"false"`), `width` (0: fitted). A column
+named as a number is reached by its place.
+
+`replace` works on every value of the column before it is read as its type (after `trim`): what the view shows, the
+type check, sorting and Guess all see the replaced value; the file stays as it is. Every match is replaced; `$1` in
+`replaceWith` is the first group. `""` as `replace` removes it:
+
+```
+csv.column "closedAt" "replace" "^null$" "replaceWith" ""
+# null becomes an empty value, so the column reads as a date
+```
 
 A date pattern has `yyyy yy MM M dd d HH H mm ss`, `fff` for a fraction of a second (any number of digits) and `K`
 for the zone (`Z`, `+02:00`, `+0200`); other text as it is, letters between `'`. With `local` a date with a zone is

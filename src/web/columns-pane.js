@@ -107,6 +107,7 @@ function drawColumns(keepFocus) {
   }
   $c('.cp-list thead').innerHTML = `<tr><th><input type="checkbox" class="cp-tick-all" title="Tick all"${cp.ticked.size && cp.ticked.size === cols.length ? ' checked' : ''}></th>` +
     '<th>#</th><th>Name</th><th>Sample</th><th>Type</th><th title="Start and end quote; empty: the file\'s">Quotes</th>' +
+    '<th title="A regular expression; every match in a value is replaced before the value is read as its type ($1: a group); and what a match becomes (empty: nothing)">Replace, with</th>' +
     '<th title="How the value is written in the file: the decimal and thousands sign, or a date pattern (dd-MM-yyyy HH:mm)">Read as</th>' +
     '<th title="How the preview shows it: #,##0.00 for a number, yyyy-MM-dd for a date; empty: as read">Format</th>' +
     '<th>Align</th><th>Trim</th><th>Shown</th><th title="In characters; empty: as wide as its longest value">Width</th><th title="Its place in the view; empty: as in the file">Order</th><th></th></tr>';
@@ -124,6 +125,7 @@ function drawColumns(keepFocus) {
       `<td class="cp-sample" title="${esc(found[i]?.sample)}">${esc(found[i]?.sample)}</td>` +
       `<td><select data-f="type">${options(TYPES, c.type ?? 'text')}</select></td>` +
       `<td><input class="cp-sign" data-f="quote" value="${esc(c.quote ?? '')}" placeholder="${esc(cp.draft.quote)}"><input class="cp-sign" data-f="quoteEnd" value="${esc(c.quoteEnd ?? '')}" placeholder="${esc(cp.draft.quoteEnd ?? cp.draft.quote)}"></td>` +
+      `<td><input data-f="replace" value="${esc(c.replace ?? '')}" placeholder="regex"${reTip(c.replace)}><input class="cp-re" data-f="replaceWith" value="${esc(c.replaceWith ?? '')}" placeholder="nothing"></td>` +
       `<td>${readAs}</td>` +
       `<td><input class="cp-text" data-f="format" value="${esc(c.format ?? '')}" placeholder="${numeric(c.type) ? '#,##0.00' : c.type === 'date' ? 'yyyy-MM-dd' : ''}"></td>` +
       `<td><select data-f="align">${options([['left', 'left'], ['right', 'right']], c.align ?? 'left')}</select></td>` +
@@ -135,6 +137,9 @@ function drawColumns(keepFocus) {
   }).join('');
   drawChecks();
 }
+
+// Replace marked when it is no regular expression (then not used), with why in its tip.
+const reTip = re => { const why = re && csvRegexError(re); return why ? ` class="cp-re cp-bad-input" title="${esc('Not a regular expression: ' + why)}"` : ' class="cp-re"'; };
 
 // A date column's values (the first ones the window sent), to guess and try a pattern on.
 const dateValues = i => cp.found?.columns?.[i]?.values ?? [];
@@ -197,7 +202,7 @@ function setField(col, f, el) {
     if (n > 0) col[f] = f === 'order' ? n - 1 : n; else delete col[f];
     return;
   }
-  if (f === 'quote' || f === 'quoteEnd' || f === 'format' || f === 'name') {
+  if (f === 'quote' || f === 'quoteEnd' || f === 'format' || f === 'name' || f === 'replace' || f === 'replaceWith') {
     if (el.value === '' && f !== 'name') delete col[f]; else col[f] = el.value;
     return;
   }
@@ -229,7 +234,7 @@ function usePattern(tr, pattern) {
 }
 
 $c('.cp-list').addEventListener('change', e => listChanged(e));
-$c('.cp-list').addEventListener('input', e => { if (e.target.matches('input.cp-text, input.cp-sign, input.cp-num')) listChanged(e); });
+$c('.cp-list').addEventListener('input', e => { if (e.target.matches('input.cp-text, input.cp-sign, input.cp-num, input.cp-re')) listChanged(e); });
 function listChanged(e) {
   const el = e.target;
   if (el.classList.contains('cp-tick-all')) {
@@ -255,7 +260,8 @@ function listChanged(e) {
     if (other && other !== el) { if (other.type === 'checkbox') other.checked = el.checked; else other.value = el.value; }
   }
   if (f === 'pattern' || f === 'local') drawChecks();
-  if (['type', 'decimal', 'group', 'pattern', 'quote', 'quoteEnd', 'trim'].includes(f)) probe();
+  if (f === 'replace') { const why = el.value && csvRegexError(el.value); el.classList.toggle('cp-bad-input', !!why); el.title = why ? `Not a regular expression: ${why}` : ''; }
+  if (['type', 'decimal', 'group', 'pattern', 'quote', 'quoteEnd', 'trim', 'replace', 'replaceWith'].includes(f)) probe();
 }
 
 // Right-click on a column: tick all of its type.
