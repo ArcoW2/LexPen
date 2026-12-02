@@ -371,6 +371,23 @@ public class CsvTests
         Assert.Equal("x", back.GetProperty("replaceWith").GetString());
     }
 
+    // No number in the data: no header detected, the columns Column 1, 2, ...; csv.header 1 then gives them the
+    // header's names (a name of your own stays), so csv.column "createdAt" finds it.
+    [Fact]
+    public void AHeaderSetLaterNamesTheColumnsDetectedWithout()
+    {
+        const string setup = "var t = 'connectionId,createdAt,bank\\nab-1,2024-05-01T12:34:56Z,RABO\\ncd-2,null,ING\\n'; var d = csvDetect(t);";
+        Assert.Equal(0, Js(setup, "d.header").GetInt32());
+        Assert.Equal("[\"connectionId\",\"createdAt\",\"bank\"]",
+            Js(setup, "csvStep(csvStep(d, 'firstDataLine', [2], t).def, 'header', [1], t).def.columns.map(c => c.name)").GetRawText());
+        Assert.Equal("[\"Mine\",\"createdAt\",\"bank\"]",
+            Js(setup + " d.columns[0].name = 'Mine';", "csvStep(csvStep(d, 'firstDataLine', [2], t).def, 'header', [1], t).def.columns.map(c => c.name)").GetRawText());
+        Assert.True(Js(setup, "csvStep(csvStep(csvStep(d, 'firstDataLine', [2], t).def, 'header', [1], t).def, 'column', ['createdAt', 'local', 'true'], t).def.columns[1].local").GetBoolean());
+        // Detected again under the header: the dates a date column (with the header among its values it was text).
+        Assert.Equal("date", Js(setup.Replace(",null,", ",2024-05-02T08:00:00Z,"),
+            "csvStep(csvStep(d, 'firstDataLine', [2], t).def, 'header', [1], t).def.columns[1].type").GetString());
+    }
+
     [Fact]
     public void ADayMonthYearColumnWithOneDigitPartsIsDetectedAsDate()
     {
