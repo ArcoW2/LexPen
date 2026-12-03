@@ -1022,10 +1022,10 @@ function setupMacroEditor(pane) {
   const cm = pane.cm;
   setupMacroBreaks(pane);
   cm.on('changes', () => { if (pane.active && languageOf(pane.active.doc) === 'macro') scheduleMacroCheck(pane); });
-  cm.on('swapDoc', () => checkMacroPane(pane));
+  cm.on('swapDoc', () => { cm.getWrapperElement().title = ''; checkMacroPane(pane); });   // another tab: not this tab's hint
   cm.getWrapperElement().addEventListener('mousemove', e => {
-    if (!pane.active || languageOf(pane.active.doc) !== 'macro' || e.target.closest('.mm-macro-error, .mm-macro-warning')) return;
-    const hint = macroHintAt(cm, e);
+    if (e.target.closest('.mm-macro-error, .mm-macro-warning')) return;
+    const hint = pane.active && languageOf(pane.active.doc) === 'macro' ? macroHintAt(cm, e) : '';
     if (cm.getWrapperElement().title !== hint) cm.getWrapperElement().title = hint;
   });
 }
