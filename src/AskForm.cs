@@ -31,6 +31,9 @@ sealed class AskForm : Form
         public bool CancelDefault { get; init; }
         public string? Details { get; init; }
         public Point? Near { get; init; }
+        /// <summary>Lines under the text (names, paths) in a box as wide as the longest, at most so high; it scrolls when
+        /// there are more.</summary>
+        public string? List { get; init; }
     }
 
     readonly List<ButtonBase> picks = [];
@@ -84,6 +87,22 @@ sealed class AskForm : Form
         // The text, then one empty line.
         if (q.Text.Length > 0)
             layout.Controls.Add(new Label { Text = q.Text, UseMnemonic = false, AutoSize = true, MaximumSize = new Size(width, 0), Margin = new Padding(0, 0, 0, Font.Height) });
+        // The list: as wide as its longest line, at most 15 lines (or half the screen) high, else it scrolls; not wider
+        // than the screen.
+        if (q.List is { Length: > 0 })
+        {
+            var lines = new Label { Text = q.List, UseMnemonic = false, AutoSize = true, Font = Font, Margin = Padding.Empty };
+            var size = lines.GetPreferredSize(Size.Empty);
+            var area = (w is null ? Screen.PrimaryScreen! : Screen.FromControl(w)).WorkingArea;
+            int maxW = area.Width - LogicalToDeviceUnits(200), maxH = Math.Min(Font.Height * 15, area.Height / 2);
+            var tall = size.Height > maxH;
+            var boxW = size.Width + (tall ? SystemInformation.VerticalScrollBarWidth : 0);
+            var boxH = Math.Min(size.Height + (boxW > maxW ? SystemInformation.HorizontalScrollBarHeight : 0), maxH);
+            var box = new Panel { AutoScroll = true, Size = new Size(Math.Min(boxW, maxW), boxH), Margin = new Padding(0, 0, 0, Font.Height) };
+            box.Controls.Add(lines);
+            if (app.Mode == "dark") box.HandleCreated += (_, _) => SetWindowTheme(box.Handle, "DarkMode_Explorer", null);
+            layout.Controls.Add(box);
+        }
         foreach (var (value, label) in q.Boxes)
             Pick(new Box(Mix(bg, fg, .45), accent, Mix(bg, fg, .7)) { Text = label, Tag = value, Checked = true });
         foreach (var (value, label, on) in q.Choices)
@@ -403,4 +422,7 @@ sealed class AskForm : Form
 
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    static extern int SetWindowTheme(IntPtr hwnd, string? appName, string? idList);
 }
