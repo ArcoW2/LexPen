@@ -317,7 +317,7 @@ const rbListOnly = item => rbDropDown(item.action, item.open) || !item.params?.l
 async function rbListItems(item) {
   if (rbDropDown(item.action, item.open)) return rbDropDownItems([item.action, ...(item.params ?? [])]);
   if (RB_LISTS[item.action]) return RB_LISTS[item.action]();
-  const def = actionDef(item.action), clip = ['pasteClip', 'copyClip', 'cut', 'clipboard.exchange'].includes(item.action);
+  const def = actionDef(item.action), clip = ['pasteClip', 'copyClip', 'cutClip', 'clipboard.exchange'].includes(item.action);
   if (clip) Object.assign(clips, await host('clipState').catch(() => ({})));
   const items = def.variants.filter(p => p.length).map(p => ({ label: actionTitle(item.action, p).replace(/&/g, '&&'), action: item.action, params: p,
     key: clip ? (clips.previews[p[0]] || '(empty)') : keyText(item.action, ...p), checked: def.checked?.(p) }));

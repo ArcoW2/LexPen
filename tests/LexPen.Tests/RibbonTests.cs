@@ -53,7 +53,7 @@ public class RibbonTests : IDisposable
         var items = tabs.SelectMany(t => t["groups"]!.AsArray()).SelectMany(g => g!["items"]!.AsArray()).OfType<JsonObject>().ToList();
         Assert.DoesNotContain(items, i => i["size"]?.GetValue<string>() == "large");
         // No editing, saving or files on them.
-        Assert.DoesNotContain(items, i => i["action"]!.GetValue<string>() is "save" or "replace" or "pasteClip" or "cut" or "undo" or "openFile");
+        Assert.DoesNotContain(items, i => i["action"]!.GetValue<string>() is "save" or "replace" or "pasteClip" or "cutClip" or "undo" or "openFile");
         JsonNode Group(string name) => tabs[0]["groups"]!.AsArray().First(g => g!["name"]!.GetValue<string>() == name)!;
         // Find: Find with Occurrences under it, then Previous above Next.
         Assert.Equal(["find", "occurrences.bar", "findPrevious", "findNext"], Group("Find")["items"]!.AsArray().Select(i => i!["action"]!.GetValue<string>()));
@@ -269,7 +269,7 @@ public class RibbonTests : IDisposable
         var clipboard = RibbonFile.Load(dir, Shipped)["ribbon"]!["tabs"]!.AsArray().First(t => t!["name"]!.GetValue<string>() == "Home")!
             ["groups"]!.AsArray().First(g => g!["name"]!.GetValue<string>() == "Clipboard")!["items"]!;
         var cols = Js($"ribbonColumns({clipboard.ToJsonString()}).map(c => c.items.map(x => x.item.action).join(' '))");
-        Assert.Equal(["pasteClip pasteImage", "cut copyClip clipboard.exchange"], cols.EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["pasteClip pasteImage", "cutClip copyClip clipboard.exchange"], cols.EnumerateArray().Select(e => e.GetString()));
     }
 
     // ---------- The columns of a group ----------

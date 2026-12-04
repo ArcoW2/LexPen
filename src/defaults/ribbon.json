@@ -33,7 +33,7 @@
         { "action": "joinLines", "label": "Join", "stack": true } ] },
       { "name": "Clipboard", "corners": { "left": "clipboards.pane", "right": { "action": "clipboards.pane", "open": "dropDown" } }, "items": [
         { "action": "pasteClip", "size": "large" },
-        { "action": "pasteImage", "label": "Image", "stack": true }, { "action": "cut", "stack": true }, { "action": "copyClip", "stack": true },
+        { "action": "pasteImage", "label": "Image", "stack": true }, { "action": "cutClip", "stack": true }, { "action": "copyClip", "stack": true },
         { "action": "clipboard.exchange", "label": "Exchange", "stack": true } ] },
       { "name": "Find", "items": [
         { "action": "find", "size": "large" }, { "action": "replace", "stack": true },

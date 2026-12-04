@@ -495,7 +495,7 @@ appAction('copyClip', { title: 'Copy', hint: 'To the active clipboard; with a nu
   if (ctx.from === 'key' && n === undefined && inInput() || editorCopies(ctx, pane, n)) return PASS;
   putOnClipboard(textToCopy(pane), !!(pane?.cm && blockOf(pane.cm)), n ?? clips.active);
 } });
-appAction('cut', { title: 'Cut', hint: 'To the active clipboard; with a number: to that clipboard', group: 'edit', editor: true,
+appAction('cutClip', { title: 'Cut', hint: 'To the active clipboard; with a number: to that clipboard', group: 'edit', editor: true,
   variants: clipVariants, variantTitles: clipTitles('Cut', 'to'), run: (params, ctx) => {
   const n = clipNumber(params);
   if (editorCopies(ctx, ctx.pane, n)) return PASS;
