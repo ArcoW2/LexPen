@@ -122,8 +122,8 @@ static class KeysFile
         ["movePinned"] = "movePinned.toggle", ["gutterColumn"] = "gutterColumn.toggle",
         ["paneOrientation"] = "paneOrientation.set", ["tabBar"] = "tabBar.set", ["tabOrder"] = "tabOrder.set",
         ["findWrap"] = "findWrap.set", ["lineNumbers"] = "lineNumbers.set", ["lineNumberCount"] = "lineNumberCount.set",
-        // copy and paste are statements of the macro language: the clipboard actions have names of their own.
-        ["copy"] = "copyClip", ["paste"] = "pasteClip",
+        // copy and paste are statements of the macro language: the clipboard actions have names of their own (cut with them).
+        ["copy"] = "copyClip", ["cut"] = "cutClip", ["paste"] = "pasteClip",
     };
 
     static readonly System.Text.RegularExpressions.Regex ActionValue = new(

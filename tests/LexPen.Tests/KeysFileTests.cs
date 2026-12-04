@@ -62,7 +62,7 @@ public class KeysFileTests
     {
         var old = "{\n  // wrap: the old name in a comment stays\n  \"Alt+Z\": \"wrap\",\n  \"Ctrl+1\": [\"gutterColumn\", \"git\"],\n" +
                   "  \"Ctrl+2\": \"rulerOn\",\n  \"Ctrl+3\" : [ \"ruler\" ],\n  \"Ctrl+4\": \"save\",\n  \"Ctrl+5\": [\"bookmarkGo\", \"outline\"],\n  \"Ctrl+6\": [\"tabBar\", \"rows\"],\n" +
-                  "  \"Ctrl+C\": \"copy\",\n  \"Ctrl+V\": [\"paste\", 3]\n}";
+                  "  \"Ctrl+C\": \"copy\",\n  \"Ctrl+X\": \"cut\",\n  \"Ctrl+V\": [\"paste\", 3]\n}";
         var renamed = KeysFile.RenameActions(old);
         Assert.Contains("// wrap: the old name in a comment stays", renamed);
         Assert.Contains("\"Alt+Z\": \"wrap.toggle\"", renamed);
@@ -73,6 +73,7 @@ public class KeysFileTests
         Assert.Contains("[\"bookmarkGo\", \"outline\"]", renamed);   // a parameter, not an action
         Assert.Contains("[\"tabBar.set\", \"rows\"]", renamed);
         Assert.Contains("\"Ctrl+C\": \"copyClip\"", renamed);
+        Assert.Contains("\"Ctrl+X\": \"cutClip\"", renamed);
         Assert.Contains("[\"pasteClip\", 3]", renamed);
         Assert.Equal(renamed, KeysFile.RenameActions(renamed));        // once: the new names are not renamed again
     }
