@@ -2250,8 +2250,10 @@ async function closeTab(tab, force, bulk) {
   }
   await showAll();
   // The focus was in the closed tab's editor or preview and fell to the page (the Ctrl tap and the keys then had no
-  // part to act on): to what the pane shows now, else to the other pane's document.
-  if (document.activeElement === document.body) {
+  // part to act on): to what the pane shows now, else to the other pane's document. Also when it is still in that pane
+  // now hidden (its last tab closed): the browser moves it to the page only later.
+  const focused = document.activeElement;
+  if (focused === document.body || !focused?.offsetParent) {
     const to = pane.active ? pane : panes.find(p => p.active && p.el.offsetParent);
     if (to) focusPane(to);
   }
