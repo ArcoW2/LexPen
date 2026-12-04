@@ -53,7 +53,7 @@ public class RibbonTests : IDisposable
         var items = tabs.SelectMany(t => t["groups"]!.AsArray()).SelectMany(g => g!["items"]!.AsArray()).OfType<JsonObject>().ToList();
         Assert.DoesNotContain(items, i => i["size"]?.GetValue<string>() == "large");
         // No editing, saving or files on them.
-        Assert.DoesNotContain(items, i => i["action"]!.GetValue<string>() is "save" or "replace" or "paste" or "cut" or "undo" or "openFile");
+        Assert.DoesNotContain(items, i => i["action"]!.GetValue<string>() is "save" or "replace" or "pasteClip" or "cut" or "undo" or "openFile");
         JsonNode Group(string name) => tabs[0]["groups"]!.AsArray().First(g => g!["name"]!.GetValue<string>() == name)!;
         // Find: Find with Occurrences under it, then Previous above Next.
         Assert.Equal(["find", "occurrences.bar", "findPrevious", "findNext"], Group("Find")["items"]!.AsArray().Select(i => i!["action"]!.GetValue<string>()));
@@ -69,7 +69,7 @@ public class RibbonTests : IDisposable
         }
         Assert.All(Group("Go to")["items"]!.AsArray(), i => Assert.Equal("\n", i!["label"]!.GetValue<string>()));
         // Copy (the selection) with the bookmarks, not with the file.
-        Assert.Contains(Group("Bookmarks")["items"]!.AsArray(), i => i!["action"]!.GetValue<string>() == "copy");
+        Assert.Contains(Group("Bookmarks")["items"]!.AsArray(), i => i!["action"]!.GetValue<string>() == "copyClip");
         Assert.Equal(["print", "previewer.open", "file.copy"], tabs[1]["groups"]!.AsArray().First(g => g!["name"]!.GetValue<string>() == "File")!["items"]!.AsArray().Select(i => i!["action"]!.GetValue<string>()));
         // View: Language over Zoom 100%, then Zoom in over Zoom out (the switches and Day / Night are in the top bar).
         var view = tabs[1]["groups"]!.AsArray().First(g => g!["name"]!.GetValue<string>() == "View")!["items"]!;
@@ -114,7 +114,7 @@ public class RibbonTests : IDisposable
     [Fact]
     public void YourRibbonWrittenAndReadBackAndResetGivesTheShippedOne()
     {
-        var mine = JsonNode.Parse("""{ "tabs": [ { "name": "Mine", "groups": [ { "name": "G", "corners": { "right": "find" }, "items": [ { "action": "save", "size": "large" }, "divider", { "action": "paste", "params": [3] } ] } ] } ] }""")!;
+        var mine = JsonNode.Parse("""{ "tabs": [ { "name": "Mine", "groups": [ { "name": "G", "corners": { "right": "find", "left": "copy" }, "items": [ { "action": "save", "size": "large" }, "divider", { "action": "paste", "params": [3] } ] } ] } ] }""")!;
         RibbonFile.Save(dir, mine);
         var r = RibbonFile.Load(dir, Shipped);
         Assert.True(r["user"]!.GetValue<bool>());
@@ -122,6 +122,9 @@ public class RibbonTests : IDisposable
         Assert.Equal("find", g["corners"]!["right"]!.GetValue<string>());
         Assert.Equal(3, g["items"]![2]!["params"]![0]!.GetValue<int>());
         Assert.Equal("divider", g["items"]![1]!.GetValue<string>());
+        // Old action names (KeysFile.Renamed) read as the new ones: an item and a corner.
+        Assert.Equal("pasteClip", g["items"]![2]!["action"]!.GetValue<string>());
+        Assert.Equal("copyClip", g["corners"]!["left"]!.GetValue<string>());
         RibbonFile.Reset(dir);
         Assert.False(RibbonFile.Load(dir, Shipped)["user"]!.GetValue<bool>());
     }
@@ -138,6 +141,7 @@ public class RibbonTests : IDisposable
         Assert.Equal("bookmarks.pane", g["corners"]!["right"]!["action"]!.GetValue<string>());
         Assert.Equal("dropDown", g["corners"]!["right"]!["open"]!.GetValue<string>());
         Assert.Equal(3, g["corners"]!["left"]![1]!.GetValue<int>());   // the plain forms still read
+        Assert.Equal("pasteClip", g["corners"]!["left"]![0]!.GetValue<string>());   // the old name of the action
     }
 
     [Fact]
@@ -196,14 +200,14 @@ public class RibbonTests : IDisposable
     public void ACornerInEachFormAndBackToAButton()
     {
         Assert.Equal("""{"call":["find"]}""", Js("ribbonCorner('find')").GetRawText());
-        Assert.Equal("""{"call":["paste",3]}""", Js("ribbonCorner(['paste', 3])").GetRawText());
+        Assert.Equal("""{"call":["pasteClip",3]}""", Js("ribbonCorner(['pasteClip', 3])").GetRawText());
         Assert.Equal("""{"call":["clipboards.pane"],"open":"dropDown"}""", Js("ribbonCorner({ action: 'clipboards.pane', open: 'dropDown' })").GetRawText());
         Assert.Equal(JsonValueKind.Null, Js("ribbonCorner(undefined)").ValueKind);
         // A button into a corner: the plainest form that keeps it; and back.
         Assert.Equal("\"find\"", Js("ribbonCornerOf({ action: 'find' })").GetRawText());
-        Assert.Equal("""["paste",3]""", Js("ribbonCornerOf({ action: 'paste', params: [3] })").GetRawText());
+        Assert.Equal("""["pasteClip",3]""", Js("ribbonCornerOf({ action: 'pasteClip', params: [3] })").GetRawText());
         Assert.Equal("""{"action":"bookmarks.pane","open":"dropDown"}""", Js("ribbonCornerOf({ action: 'bookmarks.pane', open: 'dropDown' })").GetRawText());
-        Assert.Equal("""{"action":"paste","params":[3]}""", Js("ribbonItemOf(['paste', 3])").GetRawText());
+        Assert.Equal("""{"action":"pasteClip","params":[3]}""", Js("ribbonItemOf(['pasteClip', 3])").GetRawText());
         Assert.Equal("""{"action":"bookmarks.pane","open":"dropDown"}""", Js("ribbonItemOf({ action: 'bookmarks.pane', open: 'dropDown' })").GetRawText());
     }
 
@@ -265,7 +269,7 @@ public class RibbonTests : IDisposable
         var clipboard = RibbonFile.Load(dir, Shipped)["ribbon"]!["tabs"]!.AsArray().First(t => t!["name"]!.GetValue<string>() == "Home")!
             ["groups"]!.AsArray().First(g => g!["name"]!.GetValue<string>() == "Clipboard")!["items"]!;
         var cols = Js($"ribbonColumns({clipboard.ToJsonString()}).map(c => c.items.map(x => x.item.action).join(' '))");
-        Assert.Equal(["paste pasteImage", "cut copy clipboard.exchange"], cols.EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["pasteClip pasteImage", "cut copyClip clipboard.exchange"], cols.EnumerateArray().Select(e => e.GetString()));
     }
 
     // ---------- The columns of a group ----------

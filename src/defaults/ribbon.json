@@ -32,8 +32,8 @@
         { "action": "duplicateLines", "label": "Duplicate" }, { "action": "deleteLines", "label": "Delete", "stack": true },
         { "action": "joinLines", "label": "Join", "stack": true } ] },
       { "name": "Clipboard", "corners": { "left": "clipboards.pane", "right": { "action": "clipboards.pane", "open": "dropDown" } }, "items": [
-        { "action": "paste", "size": "large" },
-        { "action": "pasteImage", "label": "Image", "stack": true }, { "action": "cut", "stack": true }, { "action": "copy", "stack": true },
+        { "action": "pasteClip", "size": "large" },
+        { "action": "pasteImage", "label": "Image", "stack": true }, { "action": "cut", "stack": true }, { "action": "copyClip", "stack": true },
         { "action": "clipboard.exchange", "label": "Exchange", "stack": true } ] },
       { "name": "Find", "items": [
         { "action": "find", "size": "large" }, { "action": "replace", "stack": true },
@@ -115,7 +115,7 @@
         { "action": "block.next", "label": "\n" }, { "action": "outline.next", "label": "\n", "stack": true } ] },
       { "name": "Bookmarks", "corners": { "right": { "action": "bookmarkList", "open": "dropDown" } }, "items": [
         { "action": "bookmarkNext", "params": [-1], "label": "\n" }, { "action": "bookmarkNext", "params": [1], "label": "\n", "stack": true },
-        { "action": "bookmarkToggleFree", "label": "Toggle" }, { "action": "copy", "stack": true } ] },
+        { "action": "bookmarkToggleFree", "label": "Toggle" }, { "action": "copyClip", "stack": true } ] },
       { "name": "Highlights", "corners": { "right": { "action": "highlight.list", "open": "dropDown" } }, "items": [
         { "action": "highlight.next", "params": [-1], "label": "\n" }, { "action": "highlight.next", "params": [1], "label": "\n", "stack": true },
         { "action": "highlight.toggle" }, { "action": "highlight.note", "label": "Note", "stack": true },

@@ -171,7 +171,7 @@ function rbRefresh() {
     b.classList.toggle('mm-auto', auto);
     b.classList.toggle('mm-off', !rb.changing && (!actionAvailable(name, params) && !rbListOnly({ action: name, params }) || rbListAllOff(name, params)));
     const badge = b.querySelector('.mm-rb-badge');
-    const n = name === 'paste' && !params.length ? clips.active : 0;
+    const n = name === 'pasteClip' && !params.length ? clips.active : 0;
     badge.hidden = !n;
     badge.textContent = n || '';
   }
@@ -317,11 +317,11 @@ const rbListOnly = item => rbDropDown(item.action, item.open) || !item.params?.l
 async function rbListItems(item) {
   if (rbDropDown(item.action, item.open)) return rbDropDownItems([item.action, ...(item.params ?? [])]);
   if (RB_LISTS[item.action]) return RB_LISTS[item.action]();
-  const def = actionDef(item.action), clip = ['paste', 'copy', 'cut', 'clipboard.exchange'].includes(item.action);
+  const def = actionDef(item.action), clip = ['pasteClip', 'copyClip', 'cut', 'clipboard.exchange'].includes(item.action);
   if (clip) Object.assign(clips, await host('clipState').catch(() => ({})));
   const items = def.variants.filter(p => p.length).map(p => ({ label: actionTitle(item.action, p).replace(/&/g, '&&'), action: item.action, params: p,
     key: clip ? (clips.previews[p[0]] || '(empty)') : keyText(item.action, ...p), checked: def.checked?.(p) }));
-  if (item.action === 'paste')
+  if (item.action === 'pasteClip')
     items.push('-', { label: '&Active clipboard', fill: () => clipboardItems() }, '-', ['C&lear clipboard', 'clipboardClear'], ['&Manage clipboards...', 'clipboards.pane']);
   return items;
 }

@@ -52,6 +52,20 @@ static class RibbonFile
     }
 
     /// <summary>The ribbon of a text, cleaned; null when it is no JSON object with tabs.</summary>
+    // An item or a corner with an old action name (KeysFile.Renamed) gets the new one: "name", ["name", ...] or
+    // { "action": "name", ... }.
+    static JsonNode RenameAction(JsonNode node)
+    {
+        var name = node switch { JsonObject o => o["action"], JsonArray { Count: > 0 } a => a[0], _ => node };
+        if (name?.GetValueKind() != JsonValueKind.String || !KeysFile.Renamed.TryGetValue(name.GetValue<string>(), out var renamed)) return node;
+        switch (node)
+        {
+            case JsonObject o: o["action"] = renamed; return o;
+            case JsonArray a: a[0] = renamed; return a;
+            default: return JsonValue.Create(renamed)!;
+        }
+    }
+
     public static JsonObject? Parse(string text, JsonArray problems, string source)
     {
         JsonNode? root;
@@ -87,11 +101,16 @@ static class RibbonFile
                 foreach (var item in items)
                 {
                     if (item?.GetValueKind() == JsonValueKind.String && item.GetValue<string>() == "divider") cleanItems.Add("divider");
-                    else if (item is JsonObject o && o["action"]?.GetValueKind() == JsonValueKind.String) cleanItems.Add(o.DeepClone());
+                    else if (item is JsonObject o && o["action"]?.GetValueKind() == JsonValueKind.String) cleanItems.Add(RenameAction(o.DeepClone()));
                     else problems.Add($"{source}: group \"{group["name"]}\": an item must be \"divider\" or {{ \"action\": ... }}.");
                 }
                 var g = new JsonObject { ["name"] = group["name"]!.GetValue<string>(), ["items"] = cleanItems };
-                if (group["corners"] is JsonObject corners) g["corners"] = corners.DeepClone();
+                if (group["corners"] is JsonObject corners)
+                {
+                    var c = corners.DeepClone().AsObject();
+                    foreach (var side in c.Select(kv => kv.Key).ToList()) c[side] = c[side] is { } corner ? RenameAction(corner) : null;
+                    g["corners"] = c;
+                }
                 cleanGroups.Add(g);
             }
             var cleanTab = new JsonObject { ["name"] = name, ["groups"] = cleanGroups };

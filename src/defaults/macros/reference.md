@@ -69,13 +69,13 @@ See inc.
 
 `copy $name` puts the selection into a variable.
 
-Not the action Copy (Ctrl+C), which copies to a clipboard; `$$clipboard` reads the active clipboard.
+Not the action `copyClip` (Copy, Ctrl+C), which copies to a clipboard; `$$clipboard` reads the active clipboard.
 
 ### paste
 
 `paste $name` puts a variable at the cursor, as `type`.
 
-Not the action Paste (Ctrl+V), which pastes from a clipboard; `paste $$clipboard` puts the clipboard's text.
+Not the action `pasteClip` (Paste, Ctrl+V), which pastes from a clipboard; `paste $$clipboard` puts the clipboard's text.
 
 ## System variables
 
