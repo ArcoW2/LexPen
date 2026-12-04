@@ -100,6 +100,12 @@ function refreshDefinitions() {
   return defIndex.run;
 }
 
+// The setting preloadDefinitions: the Folder pane's folder read now (app.js: once a folder is opened and its git status
+// is in; the setting switched on), so the first F12 does not wait for it.
+function preloadDefinitions() {
+  if (setting('preloadDefinitions') && state.root) refreshDefinitions();
+}
+
 // In the bottom bar while the folder is being read (files done of all); hidden when it is done.
 function defStatus(done, total) {
   const el = $('.mm-st-defs');

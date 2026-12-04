@@ -138,6 +138,7 @@
                                   // "keep" (ask once, stay elevated until stopped in the status bar), "never"
   "backup": true,                 // saving keeps the old file as name.ext.bak
   "showBackupFiles": false,       // the folder pane lists the .bak files too
+  "preloadDefinitions": false,    // a folder opened: its definitions (F12) read at once in the background, in memory only
   "trimTrailing": true,           // saving removes the spaces and tabs at the line ends of the whole file (a language
                                   // can keep some, or never trim: trimTrailing in its language.yaml)
   "newFileEol": "crlf",           // line ends of a new file (and of one without a line break): "crlf", "lf" or "cr"

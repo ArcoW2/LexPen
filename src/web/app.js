@@ -2568,6 +2568,7 @@ function loadGitLater(root) {
     if (state.root !== root) return;
     await loadGit(root);
     if (state.root === root && git.size) await refreshTree(false);
+    if (state.root === root && typeof preloadDefinitions === 'function') preloadDefinitions();   // definitions.js
   }, 100);
 }
 
@@ -5865,6 +5866,7 @@ function applySettings() {
   if (changed('pdfThreshold') && 'pdfThreshold' in was && typeof pdfTellAll === 'function') pdfTellAll();   // pdfview.js
   if (changed('previewWrap')) document.body.toggleAttribute('data-preview-nowrap', now.previewWrap === false);
   if (changed('showBackupFiles') && 'showBackupFiles' in was) refreshTree(false);
+  if (changed('preloadDefinitions') && 'preloadDefinitions' in was && typeof preloadDefinitions === 'function') preloadDefinitions();
   if (changed('tabBar')) applyTabBar(now.tabBar);
   if (changed('pinnedTabs')) refreshTabs();   // plan 49
   if (['commandBar', 'ribbonGroupNames', 'ribbonLabelWidth', 'altOpens', 'ribbonShow', 'ribbonRow'].some(changed) && typeof renderRibbon === 'function') renderRibbon();
