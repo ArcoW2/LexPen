@@ -69,9 +69,13 @@ See inc.
 
 `copy $name` puts the selection into a variable.
 
+Not the action Copy (Ctrl+C), which copies to a clipboard; `$$clipboard` reads the active clipboard.
+
 ### paste
 
 `paste $name` puts a variable at the cursor, as `type`.
+
+Not the action Paste (Ctrl+V), which pastes from a clipboard; `paste $$clipboard` puts the clipboard's text.
 
 ## System variables
 
@@ -94,6 +98,9 @@ Prefixed with `$$`; a macro cannot set them, and they are set again after every 
 
 ## Steps
 
+Some steps look like an action (a menu item, a button, a key). The action does what the click does, with no
+values; the step takes values and does more. The note under such a step names the action, so you know which to use.
+
 ### type
 
 `type <value>` types at the cursor (every cursor): `type "-- "`, `type $a & ", " & $b`.
@@ -103,15 +110,22 @@ Prefixed with `$$`; a macro cannot set them, and they are set again after every 
 `moveto 120, 5` (line, column), `moveto column 5`, relative with a sign: `moveto +3, 0`, `moveto 0, -2`,
 `moveto column +4`; `moveto start`, `moveto end` (of the file), `moveto column end` (of the line).
 
+Action: `goToLine` (Go to line), which asks for the line. `moveto` has the place in the macro itself.
+
 ### find
 
 `find "text" case word regex back`: from the cursor (back: before it), the match selected; never round past the end.
 With `notfound stop` (the default) a find that finds nothing ends the macro.
 
+Actions: `findNext`, `findPrevious` (F3, Shift+F3) go on with what is in the find bar. `find` has its own text and
+switches, and sets `$$found`.
+
 ### replace
 
 `replace "a" "b"`: the match selected (after a find), else the next one; `replace "a" "b" all`: every one in the
 file. The same switches as find; `^p` and the other codes of the find bar work in both.
+
+Action: `replaceAll` (Replace all) works with what is in the find bar. `replace` has its own texts and switches.
 
 ### new
 
@@ -119,13 +133,20 @@ file. The same switches as find; `^p` and the other codes of the find bar work i
 `new "Collection" number` does not fail then: it takes the first free name of `Collection (1)`, `Collection (2)`, ...
 (before an extension: `Report (1).csv`), as Explorer does. `$$document` gives the name it got.
 
+Action: `newFile` (New file), the button: a draft with the next draft name (Draft 1, Draft 2, ...), no values. Use
+`new` to give the document a name you can `show` later; an extension in the name sets its language (`new "out.csv"`).
+
 ### show
 
 `show "name"` goes to the open tab of that name (or path), in whichever pane; `show recent` back to the previous one.
 
+Actions: `previousActive`, `previousTab`, `nextTab` go by order, not by name.
+
 ### open
 
 `open "path"` opens a file (a path relative to the document's folder).
+
+Action: `openFile` (Open file...), which asks for the file. `open` has the path in the macro itself.
 
 ### notfound
 
