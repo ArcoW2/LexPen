@@ -18,6 +18,23 @@
   .mp-row.mp-on { background: var(--active); }
   .mp-list:focus .mp-row.mp-on { box-shadow: inset 0 0 0 1px var(--accent); }
   .mp-keys { color: var(--fg-dim); }
+  /* The chosen macro's note (its ## lines) under the list; the bar above it drags its height. */
+  .mp-split { flex: none; height: 6px; margin: -5px 0 -3px; cursor: row-resize; }
+  .mp-split::after { content: ""; display: block; height: 2px; margin: 2px 40%; border-radius: 1px; background: var(--border); }
+  .mp-split:hover::after { background: var(--accent); }
+  body:not([data-manage]) .mp-split { display: none; }
+  .mp-note { box-sizing: border-box; flex: none; height: 8em; min-height: 2.5em; overflow: auto; padding: 4px 8px; background: var(--bg); border: 1px solid var(--border); line-height: 1.4; }
+  body:not([data-manage]) .mp-note { flex: 1 1 auto; height: auto; }
+  .mp-note > :first-child { margin-top: 0; }
+  .mp-note > :last-child { margin-bottom: 0; }
+  .mp-note p, .mp-note ul, .mp-note ol { margin: 0 0 .5em; }
+  .mp-note ul, .mp-note ol { padding-left: 1.4em; }
+  .mp-note code { font-family: var(--editor-font, Consolas, monospace); background: var(--bg-side); padding: 0 3px; border-radius: 3px; }
+  .mp-note pre { margin: 0 0 .5em; padding: 4px 6px; background: var(--bg-side); overflow: auto; }
+  .mp-note pre code { padding: 0; }
+  .mp-note a { color: var(--accent); }
+  .mp-note h1, .mp-note h2, .mp-note h3, .mp-note h4 { font-size: 1em; margin: 0 0 .4em; }
+  .mp-note-none { color: var(--fg-dim); font-style: italic; }
   .mp-key { margin: 0; min-height: 1.2em; color: var(--fg-dim); }
   .mp-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
   .mp-buttons button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-bar); color: var(--fg); font: inherit; }
@@ -35,6 +52,8 @@
 <div class="mp-body">
   <h1 class="mp-title">Macros</h1>
   <div class="mp-list" tabindex="0" role="listbox" aria-label="The stored macros"></div>
+  <div class="mp-split" title="Drag: the note's height"></div>
+  <div class="mp-note" aria-label="The macro's note"></div>
   <p class="mp-key"></p>
   <!-- Play, Edit and New open a menu of their own (macros.js: MACRO_MENUS), drawn by the window (docked) or this page (floating). -->
   <div class="mp-buttons">

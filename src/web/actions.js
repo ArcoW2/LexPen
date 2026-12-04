@@ -483,13 +483,13 @@ function putOnClipboard(text, column = false, n = clips.active) {
 const editorCopies = (ctx, pane, n) => ctx.from === 'key' && n === undefined && clips.active === 0 && !(pane?.cm && blockOf(pane.cm));
 
 // Copy, Cut and Paste: on the active clipboard, or with a clipboard's number (0: the Windows clipboard, 1 to 9) on that
-// one once, the active one staying (the ribbon's lists, a key: ["paste", 3]; docs/plans/executed/PLAN-ribbon.md).
+// one once, the active one staying (the ribbon's lists, a key: ["pasteClip", 3]; docs/plans/executed/PLAN-ribbon.md).
 const clipVariants = [[], ...Array.from({ length: 10 }, (_, n) => [n])];
 const clipTitles = (base, word) => Object.fromEntries([['', base],
   ...Array.from({ length: 10 }, (_, n) => [n, `${base} ${word} ${n === 0 ? 'Windows clipboard' : 'clipboard ' + n}`])]);
 const clipNumber = params => Number.isInteger(params[0]) && params[0] >= 0 && params[0] <= 9 ? params[0] : undefined;
 
-appAction('copy', { title: 'Copy', hint: 'To the active clipboard; with a number: to that clipboard', group: 'edit',
+appAction('copyClip', { title: 'Copy', hint: 'To the active clipboard; with a number: to that clipboard', group: 'edit',
   variants: clipVariants, variantTitles: clipTitles('Copy', 'to'), run: (params, ctx) => {
   const n = clipNumber(params), pane = ctx.from === 'key' ? focusedEditor() : editorPane(ctx);
   if (ctx.from === 'key' && n === undefined && inInput() || editorCopies(ctx, pane, n)) return PASS;
@@ -512,7 +512,7 @@ appAction('cut', { title: 'Cut', hint: 'To the active clipboard; with a number: 
 } });
 // Not async: the key handler must see PASS itself, not a promise of it. The key with the Windows clipboard is the
 // editor's own paste (a block or column mode: onNativePaste, column.js). As a column, or a line per selection: pasteText.
-appAction('paste', { title: 'Paste', hint: 'From the active clipboard; with a number: from that clipboard', group: 'edit', editor: true,
+appAction('pasteClip', { title: 'Paste', hint: 'From the active clipboard; with a number: from that clipboard', group: 'edit', editor: true,
   variants: clipVariants, variantTitles: clipTitles('Paste', 'from'), run: (params, ctx) => {
   const given = clipNumber(params);
   if (ctx.from === 'key' && given === undefined && clips.active === 0) return PASS;

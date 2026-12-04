@@ -104,9 +104,9 @@
   "Ins": "overwrite.toggle",
 
   // ---------- Clipboards: 0 (Ctrl+Shift+`) is the Windows clipboard, 1 to 9 are LexPen's own ----------
-  "Ctrl+C": "copy",
+  "Ctrl+C": "copyClip",
   "Ctrl+X": "cut",
-  "Ctrl+V": "paste",
+  "Ctrl+V": "pasteClip",
   "Ctrl+Alt+X": "clipboard.exchange",  // the selection and the clipboard swap places (the pasted text selected: again swaps back)
   "Ctrl+Shift+`": ["clipboardSelect", 0],
   "Ctrl+Shift+1": ["clipboardSelect", 1],

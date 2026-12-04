@@ -94,6 +94,31 @@ public class MacroLangTests
         Assert.Equal("go -2.5 3", RunActions("go -2.5 3"));
     }
 
+    // new "name" number: the switch reaches newDoc; without it newDoc is told not to number; another word is a mistake.
+    [Fact]
+    public void NewTakesTheNumberSwitch()
+    {
+        string Run(string text)
+        {
+            var engine = new Jint.Engine();
+            engine.Execute(Source);
+            engine.SetValue("text", text);
+            engine.Execute("""
+                var out = [];
+                const env = { newDoc(name, number) { out.push(name + ' ' + number); } };
+                const program = macroProgram(text, {});
+                if (program.problems.length) out.push(program.problems.map(p => p.message).join('; '));
+                else runMacro(program, env);
+                """);
+            engine.Advanced.ProcessTasks();
+            return engine.Evaluate("out.join('\\n')").ToString();
+        }
+        Assert.Equal("a true", Run("new \"a\" number"));
+        Assert.Equal("a true", Run("new \"a\" NUMBER"));
+        Assert.Equal("a false", Run("new \"a\""));
+        Assert.Equal("\"nr\" is not expected here", Run("new \"a\" nr"));
+    }
+
     // A run with message, ask, type and actions noted, a line each ("ask text | button | button"); ask answers
     // `answer` when it has buttons, else OK (as the host); a mistake or an error as its message.
     static string RunAsk(string text, string answer)
@@ -394,5 +419,21 @@ public class MacroLangTests
         Assert.Equal("type " + Local("2024-05-01T12:34:56Z"), RunAsk("type localTime(\"2024-05-01T12:34:56.789Z\")", ""));
         Assert.Equal("type " + Local("2024-01-15T23:30:00+02:00"), RunAsk("type localTime(\"2024-01-15 23:30+0200\")", ""));
         Assert.Equal("type 2024-05-01T12:34:56|x|", RunAsk("type localTime(\"2024-05-01T12:34:56\") & \"|\" & localTime(\"x\") & \"|\" & localTime(\"\")", ""));
+    }
+
+    // A macro's note: its ## lines before the first step (# comments and empty lines passed over), without the ##.
+    [Theory]
+    [InlineData("## Lists the connections.\n## Needs **JSON**.\nscreen off", "Lists the connections.\nNeeds **JSON**.")]
+    [InlineData("# private\n\n## One\n# also private\n##\n##   - two\nset $a = 1\n## not the note", "One\n\n  - two")]
+    [InlineData("  ## indented\r\ntype \"x\"", "indented")]
+    [InlineData("# only comments\ntype \"x\"\n## after a step", "")]
+    [InlineData("", "")]
+    public void TheNoteIsTheHashHashLinesAtTheTop(string text, string note)
+    {
+        var engine = new Jint.Engine();
+        engine.Execute(Source);
+        engine.SetValue("text", text);
+        Assert.Equal(note, engine.Evaluate("macroNote(text)").ToString());
+        Assert.Equal("[]", engine.Evaluate("JSON.stringify(macroProgram(text, {}).problems)").ToString());   // a comment to the macro
     }
 }

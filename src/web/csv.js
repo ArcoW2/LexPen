@@ -242,6 +242,9 @@ function csvFit(kept, text) {
   for (let i = 0; i < read.columns; i++) {
     let k = names ? kept.columns.findIndex((c, j) => !used.has(j) && c.name === names[i]) : -1;
     if (k < 0 && i < kept.columns.length && !used.has(i) && !(names && names.includes(kept.columns[i].name) && kept.columns[i].name !== names[i])) k = i;
+    // Only a place name (detected without a header, its values the header's too) and now a header: detected again,
+    // by the header's name and the data under it.
+    if (k === i && names?.[i] && (kept.columns[i].name || `Column ${i + 1}`) === `Column ${i + 1}`) k = -1;
     if (k >= 0) {
       used.add(k);
       columns.push({ ...kept.columns[k] });

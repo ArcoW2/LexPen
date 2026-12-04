@@ -143,6 +143,7 @@ sealed class MainForm : Form
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
         }
+        else MinimumSize = LogicalToDeviceUnits(new Size(400, 200));   // not dragged down to nothing
 
         Controls.Add(web);
         Controls.Add(loading);
@@ -1701,7 +1702,7 @@ sealed class MainForm : Form
         return AskForm.Answer(app, this, new AskForm.Question
         {
             Heading = "Save before closing?",
-            Text = text.ToString().TrimEnd(),
+            List = text.ToString().TrimEnd(),
             Sign = AskForm.Sign.Warning,
             Buttons = [("save", "Yes", null), ("discard", drafts.Count > 0 ? "No (keep drafts)" : "No", null), (null, "Cancel", null)],
         }) ?? "cancel";

@@ -139,8 +139,17 @@ const macroEnv = {
     try { return await host('macroAsk', { text, buttons }); }
     finally { macroPlay.guardSince = performance.now(); }
   },
-  async newDoc(name) {
-    if (allTabs().some(t => docName(t.doc).toLowerCase() === String(name).toLowerCase())) throw new MacroError(`a document "${name}" is open already`);
+  // number: a name that is open gets the first free number, as Explorer does: "name (1).csv", "name (2).csv", ...
+  async newDoc(name, number) {
+    const open = n => allTabs().some(t => docName(t.doc).toLowerCase() === n.toLowerCase());
+    name = String(name);
+    if (number && open(name)) {
+      const dot = name.lastIndexOf('.'), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+      let n = 1;
+      while (open(`${base} (${n})${ext}`)) n++;
+      name = `${base} (${n})${ext}`;
+    }
+    if (open(name)) throw new MacroError(`a document "${name}" is open already`);
     await newFile();
     const doc = activeDoc();
     doc.draftName = name;
@@ -448,7 +457,19 @@ appAction('macro.window', { title: 'Macro...', hint: 'A macro\'s window: play it
 // macros-pane.js) that docks in the window's dock areas or floats in a window of its own, floating the first time; not
 // modal: the editor and the menus go on working while it is shown; a play from it runs on the document active at
 // that moment. Its window closed by hand: it stays floating, so it opens floating again.
-const macroWindow = { name: null, manage: true, selected: null, names: [], back: false };
+const macroWindow = { name: null, manage: true, selected: null, names: [], back: false, note: null, noteOf: null };
+
+// The chosen macro's note (its ## lines, macrolang.js macroNote) as HTML: simple Markdown, no HTML of its own; '' when
+// it has none. Read again each time (it may have been edited).
+let macroNoteMd = null;
+async function loadMacroNote() {
+  const name = macroWindowName(), text = name ? await macroText(name) : null;
+  if (name !== macroWindowName()) return false;   // another chosen meanwhile: that one's note comes
+  macroNoteMd ??= markdownit({ html: false, linkify: true });
+  macroWindow.note = text == null ? null : macroNoteMd.render(macroNote(text));
+  macroWindow.noteOf = name;
+  return true;
+}
 
 const macrosPane = paneChannel({ id: 'macros', page: 'macros.html', title: 'Macros', view: () => $('.mm-macros-view'),
   state: () => new Map([['look', paneLook()], ['title', { kind: 'title', text: macroWindowTitle() }], ['macros', macroWindowState()]]),
@@ -474,14 +495,22 @@ function macroWindowState() {
   const name = macroWindowName(), keys = name ? keysOf('macroRun', name) : [];
   return { kind: 'macros', manage: macroWindow.manage, name: macroWindow.name, selected: name, title: macroWindowTitle(),
     names: macroWindow.names.map(n => ({ name: n, keys: keysOf('macroRun', n).join(', ') })),
-    keyText: !name ? 'No macros yet: New recording or New macro.' : keys.length ? `Key: ${keys.join(', ')}` : 'No key.' };
+    keyText: !name ? 'No macros yet: New recording or New macro.' : keys.length ? `Key: ${keys.join(', ')}` : 'No key.',
+    note: name && macroWindow.noteOf === name ? macroWindow.note : null };
 }
 
 async function fillMacroWindow(keep) {
   macroWindow.names = await loadMacroNames();
   if (macroWindow.manage) macroWindow.selected = keep && macroWindow.names.includes(keep) ? keep : macroWindow.names[0] ?? null;
   macrosPane.send({ kind: 'title', text: macroWindowTitle() });
+  await loadMacroNote();
   macrosPane.send(macroWindowState());
+}
+
+// A macro saved from its tab: its note in the Macros window again.
+function macroSaved(path) {
+  const name = macroNameOf(path);
+  if (name !== null && name === macroWindowName() && (macrosPane.frame || macrosPane.floating)) loadMacroNote().then(ok => ok && macrosPane.send(macroWindowState()));
 }
 
 // Shown or not: hidden when docked; its window closed when floating (it stays floating).
@@ -520,7 +549,18 @@ async function macroButtonMenu(m) {
 
 async function fromMacrosPane(m) {
   if (m.kind === 'escape') return focusPane(panes[state.activePane]);
-  if (m.kind === 'select') { macroWindow.selected = m.name; return macrosPane.send(macroWindowState()); }
+  if (m.kind === 'select') {
+    macroWindow.selected = m.name;
+    macrosPane.send(macroWindowState());   // at once; its note when read
+    return (await loadMacroNote()) && macrosPane.send(macroWindowState());
+  }
+  if (m.kind === 'link') {   // a web link in a note: as one in the preview (the host opens it in the browser)
+    if (!/^https?:\/\//i.test(m.href ?? '')) return;
+    const a = Object.assign(document.createElement('a'), { href: m.href });
+    document.body.append(a);
+    a.click();
+    return a.remove();
+  }
   if (m.kind === 'buttonMenu') return macroButtonMenu(m);
   if (m.kind !== 'macro') return;
   const what = m.what, name = m.name ?? macroWindowName();
@@ -766,7 +806,7 @@ const MACRO_STATEMENT_HINTS = {
   set: 'set $name = <value>', inc: 'inc $n: one more', dec: 'dec $n: one less', append: 'append $list $item (", " between)',
   copy: 'copy $name: the selection into a variable', paste: 'paste $name: at the cursor', type: 'type <value>: at the cursor',
   moveto: 'moveto line, column / column n / start / end (a sign: relative)', find: 'find "text" case word regex back',
-  replace: 'replace "a" "b" (all)', new: 'new "name": a new document', show: 'show "name" / show recent', open: 'open "path"',
+  replace: 'replace "a" "b" (all)', new: 'new "name": a new document; new "name" number: "name (1)", "name (2)", ... when that name is open', show: 'show "name" / show recent', open: 'open "path"',
   notfound: 'notfound stop / continue', onerror: 'onerror stop / continue', screen: 'screen on / off / every <seconds>',
   stop: 'stop, or stop <text>: ends the macro; the text instead of "... ran."', goto: 'goto :label', gosub: 'gosub :label ... return', return: 'back after a gosub; a function\'s value',
   if: 'if <condition> then <step>, or a block up to endif', switch: 'switch <value> case ... endswitch',
@@ -991,10 +1031,10 @@ function setupMacroEditor(pane) {
   const cm = pane.cm;
   setupMacroBreaks(pane);
   cm.on('changes', () => { if (pane.active && languageOf(pane.active.doc) === 'macro') scheduleMacroCheck(pane); });
-  cm.on('swapDoc', () => checkMacroPane(pane));
+  cm.on('swapDoc', () => { cm.getWrapperElement().title = ''; checkMacroPane(pane); });   // another tab: not this tab's hint
   cm.getWrapperElement().addEventListener('mousemove', e => {
-    if (!pane.active || languageOf(pane.active.doc) !== 'macro' || e.target.closest('.mm-macro-error, .mm-macro-warning')) return;
-    const hint = macroHintAt(cm, e);
+    if (e.target.closest('.mm-macro-error, .mm-macro-warning')) return;
+    const hint = pane.active && languageOf(pane.active.doc) === 'macro' ? macroHintAt(cm, e) : '';
     if (cm.getWrapperElement().title !== hint) cm.getWrapperElement().title = hint;
   });
 }

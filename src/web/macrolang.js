@@ -185,6 +185,19 @@ function macroArithmetic(op, a, b, line) {
   return { s: formatMacroNumber(value, decimals, x), type: a.type?.kind === 'text' ? null : a.type };
 }
 
+// ---------- The note ----------
+// A macro's note (the Macros window shows it, as simple Markdown): its ## lines before the first statement, each
+// without the ## and one space after it; # comments and empty lines between them are passed over. '' when it has none.
+function macroNote(text) {
+  const out = [];
+  for (const line of String(text ?? '').split(/\r\n?|\n/)) {
+    const t = line.trim();
+    if (t.startsWith('##')) out.push(t.slice(2).replace(/^ /, ''));
+    else if (t && !t.startsWith('#')) break;
+  }
+  return out.join('\n').trim();
+}
+
 // ---------- Reading: a line into tokens ----------
 // Tokens: { t: 'str' | 'num' | 'var' | 'sys' | 'label' | 'word' | 'op', v, col, type? (a var's :type) }. A \ at the end
 // of the line (outside text and comments): `cont`, its column (the line goes on on the next, macroProgram).
@@ -451,8 +464,10 @@ function macroStatement(text, line) {
     case 'new': case 'open': {
       if (p.at >= tokens.length) fail(`${word} needs a name`);
       const value = expr();
+      // new "name" number: when that name is open, "name (1)", "name (2)", ... instead of failing.
+      const number = word === 'new' && tokens[p.at]?.t === 'word' && tokens[p.at].v.toLowerCase() === 'number' && !!++p.at;
       end();
-      return { k: word, value, line };
+      return number ? { k: word, value, number, line } : { k: word, value, line };
     }
     case 'show': {
       if (p.at >= tokens.length) fail('show needs a name, or recent');
@@ -1056,7 +1071,7 @@ async function runMacro(program, env, options = {}) {
         if (!state.found && state.notfound === 'stop') throw new MacroStop('notfound', (await v(step.args[0])).s);
         return;
       }
-      case 'new': return void await env.newDoc((await v(step.value)).s);
+      case 'new': return void await env.newDoc((await v(step.value)).s, !!step.number);
       case 'open': return void await env.open((await v(step.value)).s);
       case 'show': return void await (step.recent ? env.showRecent() : env.show((await v(step.value)).s));
       case 'notfound': state.notfound = step.value; return;

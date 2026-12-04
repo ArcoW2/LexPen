@@ -2382,6 +2382,7 @@ async function saveDoc(doc, saveAs) {
   for (const tab of tabsOf(doc)) tab.stale = true;
   await showAll();
   saveSession();
+  if (typeof macroSaved === 'function') macroSaved(path);   // a macro: its note in the Macros window (macros.js)
   return true;
 }
 
@@ -5334,7 +5335,7 @@ function setPreviewerRole() {
 // the host's.
 // What a previewer's keys do (3.11): these, the buttons and corners of the preview tabs, and the cursor's moves (its
 // source view); a key of anything else is not LexPen's there (Save, a macro: F5) and goes to the host.
-const PREVIEWER_ACTIONS = new Set(['find', 'findNext', 'findPrevious', 'copy', 'selectAll', 'focusPart', 'positionBack',
+const PREVIEWER_ACTIONS = new Set(['find', 'findNext', 'findPrevious', 'copyClip', 'selectAll', 'focusPart', 'positionBack',
   'positionForward', 'block.next', 'outline.next', 'bookmarkStore', 'bookmarkToggle', 'bookmarkClear', 'bookmarkGo',
   'bookmarkToggleFree', 'bookmarkNext', 'bookmarkList', 'highlight.toggle', 'highlight.fromSelection', 'highlight.note',
   'highlight.remove', 'highlight.clear', 'highlight.keep', 'highlight.next', 'highlight.list', 'occurrences.show',
