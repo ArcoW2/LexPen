@@ -143,6 +143,7 @@ sealed class MainForm : Form
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
         }
+        else MinimumSize = LogicalToDeviceUnits(new Size(400, 200));   // not dragged down to nothing
 
         Controls.Add(web);
         Controls.Add(loading);
