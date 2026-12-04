@@ -17,7 +17,7 @@ words:
   builtin: [set, inc, dec, append, copy, paste, type, moveto, find, replace, new, show, open, notfound, onerror,
     screen, message, messagebox, ask, len, upper, lower, trim, left, right, mid, pos, replaceRegex, jsonGet, jsonRemove,
     jsonType, jsonAppend, jsonPrepend, localTime]
-  atom: [true, false, 'on', 'off', every, continue, recent, column, start, end, case, word, regex, all, back]
+  atom: [true, false, 'on', 'off', every, continue, recent, column, start, end, case, word, regex, all, back, number]
 rules:
   - { regex: '\$\$\w+', token: variable-3 }
   - { regex: '\$\w+(?::\w+)?', token: variable-2 }

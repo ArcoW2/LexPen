@@ -139,8 +139,17 @@ const macroEnv = {
     try { return await host('macroAsk', { text, buttons }); }
     finally { macroPlay.guardSince = performance.now(); }
   },
-  async newDoc(name) {
-    if (allTabs().some(t => docName(t.doc).toLowerCase() === String(name).toLowerCase())) throw new MacroError(`a document "${name}" is open already`);
+  // number: a name that is open gets the first free number, as Explorer does: "name (1).csv", "name (2).csv", ...
+  async newDoc(name, number) {
+    const open = n => allTabs().some(t => docName(t.doc).toLowerCase() === n.toLowerCase());
+    name = String(name);
+    if (number && open(name)) {
+      const dot = name.lastIndexOf('.'), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+      let n = 1;
+      while (open(`${base} (${n})${ext}`)) n++;
+      name = `${base} (${n})${ext}`;
+    }
+    if (open(name)) throw new MacroError(`a document "${name}" is open already`);
     await newFile();
     const doc = activeDoc();
     doc.draftName = name;
@@ -797,7 +806,7 @@ const MACRO_STATEMENT_HINTS = {
   set: 'set $name = <value>', inc: 'inc $n: one more', dec: 'dec $n: one less', append: 'append $list $item (", " between)',
   copy: 'copy $name: the selection into a variable', paste: 'paste $name: at the cursor', type: 'type <value>: at the cursor',
   moveto: 'moveto line, column / column n / start / end (a sign: relative)', find: 'find "text" case word regex back',
-  replace: 'replace "a" "b" (all)', new: 'new "name": a new document', show: 'show "name" / show recent', open: 'open "path"',
+  replace: 'replace "a" "b" (all)', new: 'new "name": a new document; new "name" number: "name (1)", "name (2)", ... when that name is open', show: 'show "name" / show recent', open: 'open "path"',
   notfound: 'notfound stop / continue', onerror: 'onerror stop / continue', screen: 'screen on / off / every <seconds>',
   stop: 'stop, or stop <text>: ends the macro; the text instead of "... ran."', goto: 'goto :label', gosub: 'gosub :label ... return', return: 'back after a gosub; a function\'s value',
   if: 'if <condition> then <step>, or a block up to endif', switch: 'switch <value> case ... endswitch',

@@ -116,6 +116,8 @@ file. The same switches as find; `^p` and the other codes of the find bar work i
 ### new
 
 `new "Collection"` opens a new document with that name; it fails when one of that name is open.
+`new "Collection" number` does not fail then: it takes the first free name of `Collection (1)`, `Collection (2)`, ...
+(before an extension: `Report (1).csv`), as Explorer does. `$$document` gives the name it got.
 
 ### show
 

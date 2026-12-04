@@ -464,8 +464,10 @@ function macroStatement(text, line) {
     case 'new': case 'open': {
       if (p.at >= tokens.length) fail(`${word} needs a name`);
       const value = expr();
+      // new "name" number: when that name is open, "name (1)", "name (2)", ... instead of failing.
+      const number = word === 'new' && tokens[p.at]?.t === 'word' && tokens[p.at].v.toLowerCase() === 'number' && !!++p.at;
       end();
-      return { k: word, value, line };
+      return number ? { k: word, value, number, line } : { k: word, value, line };
     }
     case 'show': {
       if (p.at >= tokens.length) fail('show needs a name, or recent');
@@ -1069,7 +1071,7 @@ async function runMacro(program, env, options = {}) {
         if (!state.found && state.notfound === 'stop') throw new MacroStop('notfound', (await v(step.args[0])).s);
         return;
       }
-      case 'new': return void await env.newDoc((await v(step.value)).s);
+      case 'new': return void await env.newDoc((await v(step.value)).s, !!step.number);
       case 'open': return void await env.open((await v(step.value)).s);
       case 'show': return void await (step.recent ? env.showRecent() : env.show((await v(step.value)).s));
       case 'notfound': state.notfound = step.value; return;

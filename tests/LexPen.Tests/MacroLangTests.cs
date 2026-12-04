@@ -94,6 +94,31 @@ public class MacroLangTests
         Assert.Equal("go -2.5 3", RunActions("go -2.5 3"));
     }
 
+    // new "name" number: the switch reaches newDoc; without it newDoc is told not to number; another word is a mistake.
+    [Fact]
+    public void NewTakesTheNumberSwitch()
+    {
+        string Run(string text)
+        {
+            var engine = new Jint.Engine();
+            engine.Execute(Source);
+            engine.SetValue("text", text);
+            engine.Execute("""
+                var out = [];
+                const env = { newDoc(name, number) { out.push(name + ' ' + number); } };
+                const program = macroProgram(text, {});
+                if (program.problems.length) out.push(program.problems.map(p => p.message).join('; '));
+                else runMacro(program, env);
+                """);
+            engine.Advanced.ProcessTasks();
+            return engine.Evaluate("out.join('\\n')").ToString();
+        }
+        Assert.Equal("a true", Run("new \"a\" number"));
+        Assert.Equal("a true", Run("new \"a\" NUMBER"));
+        Assert.Equal("a false", Run("new \"a\""));
+        Assert.Equal("\"nr\" is not expected here", Run("new \"a\" nr"));
+    }
+
     // A run with message, ask, type and actions noted, a line each ("ask text | button | button"); ask answers
     // `answer` when it has buttons, else OK (as the host); a mistake or an error as its message.
     static string RunAsk(string text, string answer)
