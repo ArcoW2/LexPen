@@ -2,7 +2,7 @@ using Microsoft.Win32;
 
 namespace LexPen.Tests;
 
-// The preview handler's registration (Previewer, docs/plans/PLAN-preview-handler.md 3.8). Below a key of its own
+// The preview handler's registration (Previewer, docs/plans/56-PLAN-preview-handler.md 3.8). Below a key of its own
 // (LEXPEN_REGISTRY_ROOT), removed afterwards: never the real one.
 [Collection("Registry")]
 public class PreviewerTests : IDisposable

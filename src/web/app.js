@@ -502,7 +502,7 @@ function makeDoc({ path = null, draft = null, text = '', encoding = 'UTF-8' }) {
     disk: 'ok',            // ok | changed | removed: what happened to the file on disk
     editTab: null,         // the tab that may edit it
     diskReadOnly: false,   // the file has the read-only attribute: every tab of it is read-only
-    diskReadOnlyOff: false,   // ...unless the user turned Read-only off (saving asks first; PLAN-elevated-save.md)
+    diskReadOnlyOff: false,   // ...unless the user turned Read-only off (saving asks first; 53-PLAN-elevated-save.md)
     draftTimer: 0, pushTimer: 0,
     version: 0,            // counts text changes, for the outline cache
   };
@@ -512,7 +512,15 @@ function makeDoc({ path = null, draft = null, text = '', encoding = 'UTF-8' }) {
 }
 
 async function loadDoc(path) {
-  const got = await host('read', { path });
+  let got = await host('read', { path, ask: true });
+  // Larger than the setting openMaxSize (Settings > Files): read only when you say so.
+  if (got.tooLarge) {
+    const mb = n => (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0);
+    if (!await confirmBox(`${nameOf(path)} is ${mb(got.tooLarge)} MB, larger than ${mb(got.limit)} MB (Settings > Files > ` +
+        `Ask before opening a file larger than). A very large file can make the editor slow. Open it?`, 'Open'))
+      throw new Error(`${nameOf(path)} was not opened.`);
+    got = await host('read', { path });
+  }
   // Not text, a kind a pack knows by its first bytes, whatever the file's name (docs/plans/executed/PLAN-non-text-files.md).
   if (got.kind) return loadKindDoc(path, got.kind);
   if (got.binary) return loadBinaryDoc(path, got.readOnly);
@@ -2067,7 +2075,7 @@ function updateStatus() {
     : doc?.binary ? 'Not text: shown as its bytes (Hex)' : doc?.pdf ? `${languageTitle(doc)}: not text, so its language stays` : 'Language (click: choose another)';
   statusUi.lang.classList.toggle('mm-fixed', !!doc?.pdf || !!doc?.binary);   // a kind that is not text: dimmed (app.css), no list
   statusUi.long.hidden = !(cm && longLineIn(doc));
-  // A previewer's stream (docs/plans/PLAN-preview-handler.md 3.10): said once it has highlights, which are not kept.
+  // A previewer's stream (docs/plans/56-PLAN-preview-handler.md 3.10): said once it has highlights, which are not kept.
   statusUi.unstored.hidden = !(doc?.stream && typeof hlsOf === 'function' && hlsOf(doc).list.length);
   statusUi.clip.textContent = 'Clip: ' + (clips.active === 0 ? 'Win' : clips.active);
   statusUi.clip.classList.toggle('mm-on', clips.active !== 0);
@@ -2130,7 +2138,7 @@ function showChord(stroke) {
 statusUi.ins.addEventListener('click', () => runAction('overwrite.toggle', [], { from: 'bar' }));
 statusUi.col.addEventListener('mousedown', e => e.preventDefault());   // the focus stays in the editor
 statusUi.col.addEventListener('click', () => setColumnMode(false));
-// Saving as administrator (docs/plans/PLAN-elevated-save.md): shown while LexPen's elevated helper runs (in every
+// Saving as administrator (docs/plans/53-PLAN-elevated-save.md): shown while LexPen's elevated helper runs (in every
 // window); a click ends it.
 statusUi.elev.addEventListener('mousedown', e => e.preventDefault());
 statusUi.elev.addEventListener('click', () => host('elevationStop'));
@@ -2302,7 +2310,7 @@ function draftSaveName(doc) {
   return ext ? name + (ext.startsWith('.') ? ext : '.' + ext) : name;
 }
 
-// A save's write through the host ('write', 'hexWrite', 'writePdf'; docs/plans/PLAN-elevated-save.md). A read-only
+// A save's write through the host ('write', 'hexWrite', 'writePdf'; docs/plans/53-PLAN-elevated-save.md). A read-only
 // file: a warning first, then written with its mark set again. A folder that needs administrator rights: by the setting
 // "elevation" asked about (Windows' UAC prompt after it), or refused at once ("never"). False: not written (No, or the
 // UAC prompt cancelled). Other failures throw, as before.
@@ -4784,7 +4792,7 @@ function tabCursor(tab) {
 }
 
 let started = false;
-// A preview handler's view (docs/plans/PLAN-preview-handler.md): the file a host gives in the preview, read-only; no
+// A preview handler's view (docs/plans/56-PLAN-preview-handler.md): the file a host gives in the preview, read-only; no
 // project, session, folder or other tabs (MainForm IsPreviewer).
 let previewer = false;
 function saveSession() {
@@ -5264,7 +5272,7 @@ async function viewFile(path, last = false) {
   return tab;
 }
 
-// ---------- A previewer (docs/plans/PLAN-preview-handler.md) ----------
+// ---------- A previewer (docs/plans/56-PLAN-preview-handler.md) ----------
 // The host's file in the preview, read-only, the one before closed; or a stream's content (no path: nothing of it is
 // kept; its language from its name, else guessed).
 events.preview = async ({ path, name, text }) => {
@@ -5331,7 +5339,7 @@ function setPreviewerRole() {
   applySettings();
 }
 
-// Keys for the host (docs/plans/PLAN-preview-handler.md 3.7): a key the previewer does not use goes to the program it
+// Keys for the host (docs/plans/56-PLAN-preview-handler.md 3.7): a key the previewer does not use goes to the program it
 // shows in (Explorer's Alt+P, F5, ...), which takes it or not. Used: an action ran (keys.js stops it), the find bar's
 // Esc, a menu or dialog open when it came. In a text field only F-keys and Alt+key go (Ctrl+key and AltGr are the
 // field's); never the editing keys (Ctrl+A, C, V, X, Y, Z, Insert). F5 is held back from the page (no reload) but is
@@ -5372,7 +5380,7 @@ events.previewClear = async () => {
   await showAll();
 };
 
-// The previewer's place per file (docs/plans/PLAN-preview-handler.md 3.6; PreviewPlaces.cs): the source line and column
+// The previewer's place per file (docs/plans/56-PLAN-preview-handler.md 3.6; PreviewPlaces.cs): the source line and column
 // at the top of the preview, and the preview's cursor, kept by the file's path (by source, not pixels: the host's pane
 // may be another width next time). Kept when the next file comes, when the host lets go of it, and a moment after a
 // scroll; the next preview of the file goes there. A file in the source alone, a PDF, Hex, a stream: none kept.
@@ -5777,7 +5785,7 @@ function setPinned(tab, on) {
 
 // Read-only on: another tab of the file may edit it; with every tab of it here read-only and another window
 // showing it, that window gets the editing. Off: only when no other tab or window edits it. A file read-only on disk
-// (not a PDF) can then be edited too, said so; saving it asks first (PLAN-elevated-save.md). On again: the file's
+// (not a PDF) can then be edited too, said so; saving it asks first (53-PLAN-elevated-save.md). On again: the file's
 // own mark locks it again.
 async function setReadOnly(tab, on) {
   const doc = tab.doc;
@@ -6174,7 +6182,7 @@ const commands = {
   about: showAbout,
   exit: () => host('exit'),   // the window still asks about unsaved changes
   // Day / night: following Windows, the other mode until Windows changes mode; else the other mode, kept.
-  // A previewer: its own mode, switched for every previewer (docs/plans/PLAN-preview-handler.md 3.5), never LexPen's.
+  // A previewer: its own mode, switched for every previewer (docs/plans/56-PLAN-preview-handler.md 3.5), never LexPen's.
   theme: () => previewer || setting('followWindows') ? host('switchMode') : setSetting('theme', look?.mode === 'dark' ? 'light' : 'dark'),
 };
 

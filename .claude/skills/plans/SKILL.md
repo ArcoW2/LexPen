@@ -11,6 +11,11 @@ description: How to write, revise and close a plan or design document. Use whene
   in the main project folder.
 - Follow the project's own conventions when it has them: numbering (e.g. `NN-PLAN-name.md`, the number being the
   priority), a Status line, a folder for executed plans (e.g. `docs/plans/executed/`). Look at existing plans first.
+- **Every plan has a number**, from the moment it is written: `NN-PLAN-name.md` in `docs/plans/`. A new plan takes
+  the next free number: one higher than any used before (open plans, and the numbers in git history: `git log --all
+  --name-only -- docs/plans` and "Plan NN" in commit messages), never a number used before. The number is the
+  priority; renaming reorders. A plan without a number is a mistake: give it one. The number goes when an executed
+  plan moves to `docs/plans/executed/` (`PLAN-name.md`), as before; references to the old path are fixed then too.
 - Writing a plan is not executing it. Do not start building until the user explicitly says so; stay in plan mode.
 - Plain ASCII only, as everywhere.
 

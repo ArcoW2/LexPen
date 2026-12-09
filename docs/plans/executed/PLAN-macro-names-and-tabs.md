@@ -65,7 +65,7 @@ be a colour of the app theme (`theme:accent`).
   out.
 - The default `tab-colours.json` and an existing one are not changed: a rule for `*.lpm` in theme colours is the
   user's to add.
-- PLAN-tab-colours-settings.md (the settings tab for these rules) offers a theme colour next to a picked colour in
+- 59-PLAN-tab-colours-settings.md (the settings tab for these rules) offers a theme colour next to a picked colour in
   its colour fields; that plan is revised to say so.
 
 ### 3.5 Tests

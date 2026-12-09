@@ -3,7 +3,7 @@ using System.Text;
 
 namespace LexPen.Tests;
 
-// docs/plans/PLAN-elevated-save.md: the write a save does over a read-only file, and the helper's side of the pipe (run
+// docs/plans/53-PLAN-elevated-save.md: the write a save does over a read-only file, and the helper's side of the pipe (run
 // here unelevated, in this process: the elevation itself is Windows' and is tested by hand).
 public class ElevatedWriterTests : IDisposable
 {

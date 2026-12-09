@@ -27,7 +27,7 @@ function ribbonColumns(items, rows = RB_STACK) {
   return cols;
 }
 
-// A tab's rows of buttons: its own (1, 2 or 3; the Preview tab, docs/plans/PLAN-preview-handler.md 3.11), else three.
+// A tab's rows of buttons: its own (1, 2 or 3; the Preview tab, docs/plans/56-PLAN-preview-handler.md 3.11), else three.
 const ribbonRows = tab => [1, 2, 3].includes(tab?.rows) ? tab.rows : RB_STACK;
 
 // ---------- Corners ----------

@@ -207,7 +207,7 @@ sealed class SettingsForm : Form, IWebPost
                     _ => null,
                 };
 
-            // How LexPen's previewer is registered (docs/plans/PLAN-preview-handler.md 3.8): not, for the current user,
+            // How LexPen's previewer is registered (docs/plans/56-PLAN-preview-handler.md 3.8): not, for the current user,
             // or for everyone on this computer (programs such as Outlook take only those; Windows asks for administrator
             // rights). The page gets how it is afterwards; not as asked (declined, no rights), a message says why.
             case "liveSet" when Arg("name") == "previewer":
@@ -250,7 +250,7 @@ sealed class SettingsForm : Form, IWebPost
     }
 
     // Assign of the File types dialog: the extensions checked, each "edit" or "view"; the others LexPen had are taken off.
-    // `previews`: the extensions Explorer previews in LexPen (docs/plans/PLAN-preview-handler.md 3.8); the others LexPen's
+    // `previews`: the extensions Explorer previews in LexPen (docs/plans/56-PLAN-preview-handler.md 3.8); the others LexPen's
     // preview is taken off.
     static JsonObject AssignFileTypes(AppHost app, IWin32Window owner, JsonArray chosen, JsonArray previews)
     {

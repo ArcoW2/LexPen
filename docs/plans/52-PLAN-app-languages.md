@@ -108,7 +108,7 @@ translated twice, and every reworded text loses its translations (Open questions
 
 ### 3.7 The startup document
 
-- One file per app language (PLAN-startup.md): `startup.md` in English, `startup.<code>.md` for each other one
+- One file per app language (58-PLAN-startup.md): `startup.md` in English, `startup.<code>.md` for each other one
   (`startup.nl.md`), next to the language files. Each starts with a line of links to the others
   ("English | Nederlands | ...").
 - It names the app language LexPen is in, with a link to the setting App language (`appLanguage`).

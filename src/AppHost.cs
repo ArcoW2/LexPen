@@ -69,7 +69,7 @@ sealed class AppHost : ApplicationContext
     /// <summary>Where each PDF was read (its page, the way down it, its zoom): the last 100 PDFs, apart from their looks.</summary>
     public ColumnStore PdfPlaces { get; } = new(DataFolder.StatePath(DataDir, "file-pdf-places.json"));
     public HighlightStore Highlights { get; } = new(DataFolder.StatePath(DataDir, "highlights.json"));
-    // Saves where the user may not write: the elevated helper (docs/plans/PLAN-elevated-save.md); every window's status
+    // Saves where the user may not write: the elevated helper (docs/plans/53-PLAN-elevated-save.md); every window's status
     // bar shows while it runs.
     public ElevatedWriter Elevated => elevated ??= new(on =>
     {
@@ -476,7 +476,7 @@ sealed class AppHost : ApplicationContext
     public bool VoiceTyping => SettingFlag("voiceTyping");
 
     /// <summary>The preview handler offers a host this way to give it the file ("File", "Item", "Stream": the settings
-    /// previewerFile, previewerItem, previewerStream; docs/plans/PLAN-preview-handler.md 3.1).</summary>
+    /// previewerFile, previewerItem, previewerStream; docs/plans/56-PLAN-preview-handler.md 3.1).</summary>
     public bool PreviewerOffers(string how) => SettingFlag("previewer" + how);
 
     // ---------- Language packs (LanguagePacks) ----------
@@ -643,7 +643,7 @@ sealed class AppHost : ApplicationContext
     /// <summary>A window's mode: LexPen's, or a previewer's own (PreviewerMode).</summary>
     public string ModeOf(MainForm? w) => w?.IsPreviewer == true ? PreviewerMode : Mode;
 
-    // ---------- The previewers' day and night (docs/plans/PLAN-preview-handler.md 3.5) ----------
+    // ---------- The previewers' day and night (docs/plans/56-PLAN-preview-handler.md 3.5) ----------
     // previewerMode: "windows" (as Windows is), "light" or "dark"; their Day / Night switches every previewer to the other
     // mode: with "windows" until Windows changes, else until LexPen ends. previewerThemeLight / Dark: a theme for the whole
     // previewer (its bar and its preview); empty: as LexPen's own windows show that mode. No theme set applies.
@@ -909,7 +909,7 @@ sealed class AppHost : ApplicationContext
     }
 
     /// <summary>At the start: LexPen's preview handler registered, with every extension its language packs give
-    /// (docs/plans/PLAN-preview-handler.md 3.8; Previewer.Refresh says when).</summary>
+    /// (docs/plans/56-PLAN-preview-handler.md 3.8; Previewer.Refresh says when).</summary>
     public void RefreshPreviewer()
     {
         if (SettingFlag("previewerOff")) return;   // Settings > Previewer: Not registered
@@ -984,7 +984,7 @@ sealed class AppHost : ApplicationContext
 
     public IReadOnlyList<MainForm> Windows => windows;
 
-    // ---------- Previewers (docs/plans/PLAN-preview-handler.md) ----------
+    // ---------- Previewers (docs/plans/56-PLAN-preview-handler.md) ----------
     // A preview handler's view: a MainForm without a project, in a host's window, not one of `windows` (no session, no
     // [n], no primary). LexPen stays while one is open; with no window and no preview it ends a while later
     // (PreviewIdleMs), so a series of previews does not start LexPen again for each.
@@ -2355,6 +2355,10 @@ sealed class AppHost : ApplicationContext
             w.Post(new JsonObject { ["event"] = "clipboards", ["state"] = own });
         }
     }
+
+    /// <summary>The setting openMaxSize in bytes: opening a larger file asks first; 0: never asks.</summary>
+    public long OpenMaxSize => (long)((settings["values"]?["openMaxSize"]?.GetValueKind() == JsonValueKind.Number
+        ? Math.Max(0, settings["values"]!["openMaxSize"]!.GetValue<double>()) : 10) * 1024 * 1024);
 
     // ---------- Find history (FindHistory), shared by all windows ----------
 

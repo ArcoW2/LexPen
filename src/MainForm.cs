@@ -24,9 +24,6 @@ sealed class MainForm : Form
     // The clipboard format that marks a text as a block (column), as Visual Studio and Notepad++ write and read it.
     const string ColumnFormat = "MSDEVColumnSelect";
 
-    // Larger files are not opened.
-    const long MaxFileSize = 10 * 1024 * 1024;
-
     internal static readonly Dictionary<string, string> ImageTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg",
@@ -38,7 +35,7 @@ sealed class MainForm : Form
     /// <see cref="ToDesktop"/>: back on the virtual desktop it was on (at start).</summary>
     // Compare: two files or two folders to compare (--compare), the page starts it. View: the files and the folder come
     // from View in LexPen (the files in Preview, the folder in the Folder pane). Edit: the files come from Edit in LexPen (in
-    // the editor). Previewer: a preview handler's view (docs/plans/PLAN-preview-handler.md): no project, a child of the
+    // the editor). Previewer: a preview handler's view (docs/plans/56-PLAN-preview-handler.md): no project, a child of the
     // host's window, one file in the preview, read-only.
     public sealed record Start(string? Folder, List<string> Files, int Key = 0, bool ToDesktop = false, string[]? Compare = null, bool View = false, bool Edit = false, bool Previewer = false);
 
@@ -595,7 +592,7 @@ sealed class MainForm : Form
                 "gitState" => await Task.Run(() => GitState(msg["path"]!.GetValue<string>())),
                 "folderList" => await Task.Run(() => FolderList(msg)),
                 "format" => await Task.Run(() => Format(msg)),
-                "read" => await ReadFile(msg["path"]!.GetValue<string>()),
+                "read" => await ReadFile(msg["path"]!.GetValue<string>(), msg["ask"]?.GetValue<bool>() == true),
                 "write" => await WriteFile(msg),
                 // Hex (docs/plans/executed/PLAN-hex-view.md): a file's bytes read and written whole, as base64; a text tab's
                 // text as it would be saved (encoded as a save does), and bytes changed in Hex read back as its text.
@@ -1144,7 +1141,7 @@ sealed class MainForm : Form
             case "about":
                 return About();
 
-            // The status bar's Elevated clicked: the kept elevated helper ends (docs/plans/PLAN-elevated-save.md).
+            // The status bar's Elevated clicked: the kept elevated helper ends (docs/plans/53-PLAN-elevated-save.md).
             case "elevationStop":
                 app.Elevated.Stop();
                 return null;
@@ -1184,7 +1181,7 @@ sealed class MainForm : Form
                 return int.TryParse(answer, out var at) ? names[at] : "";
             }
 
-            // A save refused (docs/plans/PLAN-elevated-save.md): `kind` "readOnly" (the file's mark: save anyway, Cancel the
+            // A save refused (docs/plans/53-PLAN-elevated-save.md): `kind` "readOnly" (the file's mark: save anyway, Cancel the
             // default) or "rights" (administrator rights; `closing`: for the rest of LexPen's close too). True: go ahead.
             case "askSaveRefused":
             {
@@ -1735,8 +1732,6 @@ sealed class MainForm : Form
     // The tree lists every file, so refuse what cannot be shown as text.
     static (string Text, string Encoding) ReadText(string path)
     {
-        if (new FileInfo(path).Length > MaxFileSize)
-            throw new IOException($"{Path.GetFileName(path)} is too large to open (over {MaxFileSize / 1024 / 1024} MB).");
         // Shared: a file another program has open for writing (a log) can be read all the same.
         byte[] bytes;
         using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -1856,8 +1851,10 @@ sealed class MainForm : Form
     // A file read off the UI thread. Read-only on disk: the tab opens read-only (it cannot be saved anyway). A
     // language chosen for this file before (the selector), else null: by extension. A file that is not text but a kind
     // a pack knows by its first bytes (a PDF, docs/plans/executed/PLAN-non-text-files.md): { kind }, no text, whatever its
-    // name. A text file named as such a kind (x.pdf): notKind, that kind, and never that kind's language.
-    async Task<JsonNode?> ReadFile(string path)
+    // name. A text file named as such a kind (x.pdf): notKind, that kind, and never that kind's language. `ask`: a
+    // text file larger than the setting openMaxSize is not read, { tooLarge: its size, limit } instead, so the page
+    // asks first and reads it again without `ask`.
+    async Task<JsonNode?> ReadFile(string path, bool ask = false)
     {
         var languages = app.Languages;
         var kind = await Task.Run(() => LanguagePacks.KindOf(languages, path, Head(path)));
@@ -1865,6 +1862,9 @@ sealed class MainForm : Form
         // Neither text nor a kind LexPen knows: its bytes, in Hex (docs/plans/executed/PLAN-hex-view.md; hexRead reads them).
         if (await Task.Run(() => HexFile.IsBinary(path)))
             return new JsonObject { ["binary"] = true, ["readOnly"] = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0 };
+        var limit = app.OpenMaxSize;
+        if (ask && limit > 0 && new FileInfo(path).Length is var size && size > limit)
+            return new JsonObject { ["tooLarge"] = size, ["limit"] = limit };
         var (text, encoding, readOnly) = await Task.Run(() =>
         {
             var (t, e) = ReadText(path);
@@ -1898,7 +1898,7 @@ sealed class MainForm : Form
     // A file's bytes written as they are (Hex), as WriteFile writes text: noted as our own write, `backup` kept.
     Task<JsonNode?> HexWrite(JsonNode msg) => SaveBytes(msg, () => Convert.FromBase64String(msg["data"]!.GetValue<string>()));
 
-    // A save's bytes written (docs/plans/PLAN-elevated-save.md). Not written, with { refused }: "readOnly" (the file
+    // A save's bytes written (docs/plans/53-PLAN-elevated-save.md). Not written, with { refused }: "readOnly" (the file
     // has the attribute; `keepReadOnly` writes it anyway, the mark set again after), "rights" (the user may not write
     // there; `closing`: LexPen is closing, the question covers the rest of the close), "cancelled" (`elevated`: written
     // by the elevated helper, and its UAC prompt was cancelled). While a helper runs (a close's, or kept: `keep`, the
@@ -2073,7 +2073,7 @@ sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
-    // ---------- A previewer (docs/plans/PLAN-preview-handler.md) ----------
+    // ---------- A previewer (docs/plans/56-PLAN-preview-handler.md) ----------
 
     /// <summary>A child of the host's window at `bounds` (in its client area); shown the first time.</summary>
     public void EmbedIn(nint parent, Rectangle bounds)

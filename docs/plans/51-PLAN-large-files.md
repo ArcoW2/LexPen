@@ -1,0 +1,217 @@
+# Plan: large-file mode, a file of any size opened and edited without blocking
+
+Status: draft 2026-12-08, revised 2026-12-09 (twice); not started. The number in the file name is the priority;
+rename to reorder.
+
+## 1. What this is about
+
+A file should never be too large to open. Today LexPen reads a text file whole, decodes it into one string and
+sends that string to the page, where CodeMirror 5 holds it all. That puts a ceiling on the size: the host's memory
+for the bytes and the string, the WebView2 message that carries it, and the page's memory and layout for the
+CodeMirror document. A .NET string also stops at about 1 G characters. The quick fix (setting openMaxSize, 10 MB:
+a larger file asks first whether to read it) only moves the question to you; it does not lift the ceiling.
+
+Below that ceiling LexPen also blocks: opening a large file, and even selecting its tab, leaves the window without
+response for a noticeable time (seen with a 25 MB file; [not yet measured] how long and in which steps).
+
+The goal: open, scroll, edit, find, replace and save a file of any size (a log of several GB), as UltraEdit does,
+with the editing behaving as in any other tab: typing, selections, column mode, undo, cut / copy / paste, save, full
+colouring. And at all times a responsive window: no operation on a large file blocks it.
+
+## 2. The solution, in brief
+
+LexPen itself decides when a file is large, by its size; above that it opens in large-file mode, without a
+question and without a setting. The host keeps the document: the file on disk stays the source, edits go into a
+piece table over it, and a line index and the colouring state are built in the background. The page's editor holds
+only a window of lines around the view, swapped as you scroll, with a scroll bar for the whole file; every edit in
+the window is sent to the host. Find, replace and save run in the background, streaming. Every operation whose time
+grows with the file runs off the UI thread and in steps, with its progress in the status bar; the window keeps
+taking input meanwhile. Features that need the whole text in the page are off in this mode, and the tab says so.
+
+## 3. Details
+
+### 3.1 Never blocking (a must)
+
+- **The rule**: no work whose time grows with the file runs in one piece on the UI thread of the host or on the
+  page's main thread. In the host it runs in a task; in the page in a Web Worker, or in slices that yield (as the
+  definitions index does now: a slice of about 30 ms, then a yield).
+- **Status bar**: while such work runs, the status bar says what (Reading..., Indexing lines..., Colouring...,
+  Finding..., Saving...) and how far (percent of the file). Several at once: the oldest first, with "+n". It never
+  blocks and never asks.
+- **What you can do meanwhile**: scroll, type, switch tabs, close the tab. Work for a tab that is closed is
+  cancelled. Work whose result an edit makes stale (colouring, find all after the edit point) starts again from
+  the edit.
+- **First measure, then fix**: the waits seen now (opening the 25 MB file, selecting its tab) are measured first
+  with the page's performance profiler and a timer in the host, step by step (read, decode, message, CodeMirror's
+  setValue, the outline, the gutter markers, colouring, layout). [not yet measured] which steps take the time.
+  What blocks in normal mode is fixed there too, not only in large-file mode.
+- **Test of the rule**: a keystroke typed while the operation runs is shown within a short time; [not yet
+  chosen] the limit (to be set from the measurements, not guessed).
+
+### 3.2 When large-file mode is used
+
+- By size, a threshold that LexPen sets from measurements (the size above which opening whole or a tab switch would
+  block noticeably): [not yet measured]. Not a setting.
+- Above it the file opens in large-file mode at once, no question. The quick fix's setting openMaxSize and its
+  question are removed when this mode is built.
+- Large-file mode is per tab and shows in the tab and the status bar ("Large file").
+
+### 3.3 The document in the host
+
+- **The original**: the file, opened for reading (shared, so another program can still write it and LexPen can
+  rename it at a save) and kept open for the life of the tab.
+- **Piece table**: a list of pieces, each a range in a source: the original (or its copy, from the first edit:
+  3.8), an earlier original kept after a save (3.7), or the add buffer (the text typed, pasted, replaced). An edit splits a piece and inserts or drops
+  pieces; nothing is copied. The pieces in a balanced tree keyed by length (and line count), so finding the piece
+  at an offset or line stays fast with many edits.
+- **Offsets in bytes or in characters**: the page works in lines and characters, the file in bytes. Per piece both
+  are kept: byte length and character length, and the number of line ends in it. Fixed-width encodings (ANSI,
+  UTF-16) map directly; UTF-8 needs the decoded length per piece, worked out when the piece is made.
+- **Line index**: a background scan of the original records the byte offset of every Nth line start (a checkpoint),
+  not every line, so its memory stays small; a line between checkpoints is found by scanning from the one before.
+  Until the scan is done, the line count shows as "at least n" and the scroll bar grows; going to the end works at
+  once (the last window is read from the end of the file).
+- **Encoding and line ends**: detected from the start of the file as today (TextFile). A window is decoded on its
+  own, cut on a line boundary, so a UTF-8 sequence or a CRLF is never split. Mixed line ends are kept as they are.
+- **Undo / redo**: in the host, as a list of piece-table changes (each one cheap: it records the pieces replaced).
+  Ctrl+Z in the page asks the host, which sends the changed window back. Grouping of typing into one undo step as
+  the editor does now. The history is kept across saves (3.7).
+
+### 3.4 The page: a window of lines
+
+- The tab's CodeMirror document holds a window: a number of lines before and after the view ([not yet measured]
+  how many keeps scrolling smooth). Scrolling near its edge asks the host for the next lines and swaps the window
+  in place, the cursor and selections moved along; CodeMirror's own undo is not used in this mode. The request is
+  answered asynchronously: until the lines arrive the scroll goes on over placeholder lines, never a wait.
+- **Scroll bar**: the editor's own bar covers only the window, so a separate bar stands for the whole file (by
+  line, from the line index; by bytes while the index is still being built). The overview ruler's marks are drawn
+  against that bar.
+- **Line numbers**: the window's first line number is its line in the file (CodeMirror's firstLineNumber), so the
+  gutter shows real numbers.
+- **Edits**: every change in the window (CodeMirror's change event: from, to, text) goes to the host as offset +
+  removed length + inserted text, in order, numbered, so the host and the page never disagree. A paste or a column
+  edit is one change or a batch of them.
+- **Selections larger than the window** (Ctrl+A, Shift+Ctrl+End, a column block over many lines): kept as offsets
+  in the host. Copying one reads it from the host in the background and puts it on the clipboard whole, without a
+  question; deleting or typing over it is one host change.
+- **Go to line, bookmarks, Position back**: by line number through the host; the window moves to it.
+
+### 3.5 Colouring: full, as in any tab
+
+- The language's CodeMirror mode runs over the whole file in a Web Worker, in the background, line by line. Every
+  Nth line it keeps a copy of the mode's state (CodeMirror modes have copyState), so the colouring of any line can
+  start from the nearest kept state before it.
+- The window is coloured from the kept state before its first line, so a comment or string opened above the window
+  is coloured correctly. Until the scan has reached the window, the window is coloured from its own first line
+  (may be wrong for a moment) and coloured again when the scan passes it.
+- The worker gets the text from the host in chunks and does not keep it; it keeps only the states.
+- An edit drops the kept states after the edit point; the scan goes on from the last state before it, in the
+  background. Typing is never held up by it.
+- Embedded languages (a SQL block in a markdown file) as the editor does now, through the same mode.
+
+### 3.6 Find and replace
+
+- Find next / previous: the host searches from the cursor in the piece table, in the background, in chunks with
+  an overlap of 10 lines, so a match across a chunk boundary is found. A match longer than 10 lines (a regular
+  expression with \n, (?s)) is not found; the find bar's hint says so in this mode.
+- Find all / count / marks on the ruler: the host searches the whole file in the background and sends the matches
+  in pieces, with a running count in the status bar; a cap as the pane find has now (5000+).
+- Replace all: in the host, in the background, as one undo step (the pieces replaced in one go). The replace
+  preview shows the first matches only.
+- The Search panel's "Files in folder" still skips large files (FolderSearch.MaxFileSize); large files there is a
+  separate question, not this plan.
+
+### 3.7 Saving
+
+- In the background. Written to a new file next to the original (name.ext.lexpen-tmp), the pieces streamed in
+  order, encoded in the file's encoding; then the old file is renamed (to name.ext.bak with the backup setting, else
+  to a hidden temporary name) and the new one takes its name, so the original is never half-written.
+- **Undo kept after a save**: the old file stays open under its new name, so the pieces of the undo history that
+  point into it still read; the document goes on as one piece over the new file. The hidden temporary file is
+  deleted when the tab closes (and at the next start, if LexPen did not close normally).
+- Typing during a save goes into the piece table as usual; the save writes the text as it was when the save
+  started, and the tab stays changed when there were edits meanwhile.
+- Trim trailing whitespace on save (trimTrailing): only on lines that were edited, not the whole file, in this mode.
+- Elevated save (53-PLAN-elevated-save.md): the helper writes the same way, streamed.
+- Free disk space: the save needs room for a second copy; checked first, with a clear message.
+
+### 3.8 The file changed by another program
+
+The same as for any file (diskChange in app.js), only done in the background:
+
+- **Without unsaved edits**: the file is read again at once, without asking; a tab not in view gets the dot, and
+  the banner when it comes into view. A change that only appended (a log being written: the file is longer, the
+  bytes before the old end unchanged, checked on the last block before that end) just extends the document, the
+  line index and colouring with it; any other change starts the document again over the new file.
+- **With unsaved edits**: the bar "changed on disk" with Reload and Keep mine, as now. Keep mine keeps your text,
+  and a save writes it over the changed file.
+- **Removed**: the bar with Close and Save it again, as now. Keep as draft is not offered (drafts are not kept in
+  this mode, 3.9), as for a file in Hex.
+- **Your edits stay readable**: the pieces of unsaved edits point into the original's bytes, which another program
+  may change. So at the first edit the host copies the original, in the background (the status bar shows it), into
+  LexPen's temporary folder, and the pieces read from the copy from then on. A change that arrives before the copy
+  is done: an append leaves the bytes the copy still needs unchanged, so nothing is lost; any other change at that
+  moment cannot keep your edits, and the bar says so and offers Reload only. The copy is deleted when the tab
+  closes (and at the next start, if LexPen did not close normally); it needs disk space for a second copy of the
+  file, checked first.
+
+### 3.9 What is off in large-file mode
+
+Shown once in the tab's bar, so it is not a surprise:
+
+- the preview (Markdown, CSV columns, code preview) and the outline;
+- folding, indent guides over the whole file, bracket matching beyond the window;
+- the change and git markers in the gutter (they diff the whole text);
+- highlights (.lph), compare, sort lines, formatters, macros that work on the whole text;
+- drafts: the text is not kept as a draft (the add buffer could be: not in this plan).
+
+Each item is a candidate for a later step; the order is your call.
+
+### 3.10 What does not work, and why
+
+- **Raising the limit only (the quick fix)**: the whole text still travels to the page and lives there three times
+  (host bytes, host string, page string plus CodeMirror's line tree). It moves the ceiling, it does not remove it,
+  and the waits stay.
+- **CodeMirror 5 holding the whole file**: its document is a tree of lines and copes with many lines, but the
+  initial load, the memory and the message to the page grow with the file; [not yet measured] where it stops being
+  usable.
+- **Memory-mapping the whole file in the page**: the page has no file access; everything goes through WebView2
+  messages, so the host has to own the file.
+- **Colouring only the window from its first line**: wrong after a comment or string opened above the window;
+  full colouring is required.
+- **A read-only viewer**: rejected; editing as in any tab is the point.
+
+### 3.11 Steps
+
+1. Measure the waits of today (opening the 25 MB file, selecting its tab) and remove what blocks in normal mode;
+   the status bar's progress for background work.
+2. Host: line index and windowed reading (scrolling a huge file, read-only for the moment, behind a switch).
+3. Host: piece table, edits from the page, undo / redo.
+4. Page: the window, the separate scroll bar, edits sent, selections beyond the window, copy.
+5. Colouring in a worker with kept states.
+6. Find, replace, replace all.
+7. Save (streamed, by rename, undo kept), backup, elevated save.
+8. Changes on disk as for any file (reload, Reload / Keep mine, removed), the copy at the first edit, appends
+   followed.
+9. The threshold from the measurements; openMaxSize and its question removed; the status bar and the tab's bar.
+
+### 3.12 Tests
+
+- Unit (LexPen.Tests): piece table (insert, delete, split, undo, redo, pieces in several sources, offsets in bytes
+  and characters for UTF-8, UTF-16, ANSI); line index with checkpoints (CRLF, LF, CR, mixed, a file without a final
+  line end, a line longer than a chunk); streaming find across chunk boundaries, a match of 10 lines found and one
+  of 11 not; save writes exactly the pieces (byte compare with the same edits applied to the whole text); undo after
+  a save gives back the text before it; an append detected as such, another change not; edits kept (Keep mine) after
+  the original was changed, and saved over it; a change while the copy is still being made.
+- Colouring: a file with a block comment opened far above the window is coloured the same as when opened whole.
+- In the app, with generated files of several sizes (from just over the threshold to several GB; the largest size
+  [not yet chosen]): open time to the first screen, scrolling to the end, typing at the end and the start, Ctrl+A
+  then delete, Ctrl+A then copy, replace all, save, undo after the save, reopen and compare; memory of the host and
+  the page [to be measured, not estimated].
+- Responsiveness, for each of: opening, selecting the tab, the line index, colouring, find all, replace all, save,
+  an append by another program: keystrokes typed meanwhile appear within the limit of 3.1, and the status bar shows
+  the work.
+
+## 4. Open questions
+
+None.

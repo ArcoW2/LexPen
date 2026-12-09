@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace LexPen;
 
 /// <summary>
-/// The previewer's outline open or closed, per language (docs/plans/PLAN-preview-handler.md 3.3): as you left it for a
+/// The previewer's outline open or closed, per language (docs/plans/56-PLAN-preview-handler.md 3.3): as you left it for a
 /// file of that language, the next one of it opens so. LexPen's own windows keep theirs in the layout; the previewer has
 /// none to keep, so a store of its own, State\preview-outline.json (language -> open). Shared by every previewer.
 /// </summary>

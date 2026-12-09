@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace LexPen;
 
 /// <summary>
-/// The previewer's place per file (docs/plans/PLAN-preview-handler.md 3.6): where the preview was scrolled to (the
+/// The previewer's place per file (docs/plans/56-PLAN-preview-handler.md 3.6): where the preview was scrolled to (the
 /// source line and column at its top) and its cursor, so the next preview of that file opens there. LexPen's own
 /// windows keep theirs in the session; the previewer has no session, so a store of its own, State\preview-places.json,
 /// by path (case ignored), the most recent `Max` files only.
