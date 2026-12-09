@@ -19,7 +19,7 @@ static class RibbonFile
     /// <summary>{ ribbon: { tabs }, user: the user's own file is in use, problems: [...] }. A user file that cannot be
     /// read gives the shipped ribbon and says so. Yours without the previewer's tab (written before it was shipped, or
     /// it taken off by hand) gets the shipped one at its end: the previewer has no other commands
-    /// (docs/plans/PLAN-preview-handler.md 3.11).</summary>
+    /// (docs/plans/56-PLAN-preview-handler.md 3.11).</summary>
     public static JsonObject Load(string dataDir, string shippedPath)
     {
         var problems = new JsonArray();

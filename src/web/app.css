@@ -1608,7 +1608,7 @@ body.mm-rb-menus .mm-rb-tabs-top { display: none; }
 .mm-rb-body { display: flex; align-items: stretch; flex: none; }
 .mm-rb-group { position: relative; display: flex; flex-direction: column; padding: 0 5px; border-right: 1px solid var(--border); }
 .mm-rb-cols { display: flex; align-items: stretch; gap: 1px; height: calc(var(--rb-row) * 3); }
-/* A tab of its own height (the Preview tab, docs/plans/PLAN-preview-handler.md 3.11): one or two rows. */
+/* A tab of its own height (the Preview tab, docs/plans/56-PLAN-preview-handler.md 3.11): one or two rows. */
 .mm-rb-body[data-rows="1"] .mm-rb-cols { height: var(--rb-row); }
 .mm-rb-body[data-rows="2"] .mm-rb-cols { height: calc(var(--rb-row) * 2); }
 .mm-rb-tab-previewer { font-style: italic; }
@@ -1759,7 +1759,7 @@ body.mm-rb-changing .mm-rb-bodies { overflow-x: auto; }
 .mm-hx-ul { text-decoration: underline; text-underline-offset: 3px; }   /* the same byte in the other part */
 .mm-hx-caret { box-shadow: inset 2px 0 0 var(--accent); }   /* before the digit or character typed next */
 .mm-hx-empty { color: var(--fg-dim); padding: 8px 0; }
-/* A previewer (docs/plans/PLAN-preview-handler.md): the preview (or its source, read-only), with the preview tabs'
+/* A previewer (docs/plans/56-PLAN-preview-handler.md): the preview (or its source, read-only), with the preview tabs'
    names, the switches, Day / Night and the zoom above it (one line; a narrow pane cuts off its right end), the ribbon's
    preview tab under that (3.11), the status bar under it, the outline docked at the right of the text (closed to a
    strip until opened); no menus, tabs, other docks or editing. Its ribbon keeps the height its tab says: no grip, no "only when wanted". */

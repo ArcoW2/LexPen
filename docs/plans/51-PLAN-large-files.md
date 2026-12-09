@@ -1,7 +1,7 @@
 # Plan: large-file mode, a file of any size opened and edited without blocking
 
-Status: draft 2026-12-08, revised 2026-12-09 (twice); not started. No number yet: give it one (the priority) when it is
-placed.
+Status: draft 2026-12-08, revised 2026-12-09 (twice); not started. The number in the file name is the priority;
+rename to reorder.
 
 ## 1. What this is about
 
@@ -132,7 +132,7 @@ taking input meanwhile. Features that need the whole text in the page are off in
 - Typing during a save goes into the piece table as usual; the save writes the text as it was when the save
   started, and the tab stays changed when there were edits meanwhile.
 - Trim trailing whitespace on save (trimTrailing): only on lines that were edited, not the whole file, in this mode.
-- Elevated save (PLAN-elevated-save.md): the helper writes the same way, streamed.
+- Elevated save (53-PLAN-elevated-save.md): the helper writes the same way, streamed.
 - Free disk space: the save needs room for a second copy; checked first, with a clear message.
 
 ### 3.8 The file changed by another program

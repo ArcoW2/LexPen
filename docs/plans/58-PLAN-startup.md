@@ -7,7 +7,7 @@ Status: draft 2026-11-21, revised 2026-11-21; not started.
 Someone who starts LexPen for the first time (after installing or unzipping it) gets an empty window and nothing that
 says what LexPen does or how to set it up. Several things only happen when you go looking for them: opening file types
 with LexPen, showing them in Explorer's preview pane (File types, the Preview column; LexPen as a previewer, 3.8 of
-PLAN-preview-handler.md), the View in LexPen entry in Explorer's menu, keys, the ribbon. A new user does not know they
+56-PLAN-preview-handler.md), the View in LexPen entry in Explorer's menu, keys, the ribbon. A new user does not know they
 exist.
 
 ## 2. The solution, in brief
@@ -17,7 +17,7 @@ LexPen ships `startup.md`, a markdown file about LexPen itself, and on its very 
 first things to set up, and where to find the rest. Each setting it mentions is one click away: a link of the form
 `lexpen:<action>` opens that setting or dialog (LexPen as a previewer, File types). It can be opened again from
 Options > Startup. English now; other languages later, each its own file, linked from the others
-(PLAN-app-languages.md).
+(52-PLAN-app-languages.md).
 
 ## 3. Details
 
@@ -70,7 +70,7 @@ Options > Startup. English now; other languages later, each its own file, linked
 
 English now. The files per app language (English, Nederlands, Deutsch: LexPen's own texts, not the document
 languages), their links to each other and the app language named in them (with its setting) are part of
-PLAN-app-languages.md (3.7 there).
+52-PLAN-app-languages.md (3.7 there).
 
 ### 3.5 Tests
 

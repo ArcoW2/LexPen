@@ -692,7 +692,7 @@ function ftDraw() {
     select.value = r.as;
     now.textContent = r.opensWith ?? '-';
     now.className = r.lexpen ? 'st-ft-lexpen' : r.opensWith ? '' : 'st-ft-dim';
-    // Explorer's preview in LexPen (docs/plans/PLAN-preview-handler.md 3.8): apart from how the file opens.
+    // Explorer's preview in LexPen (docs/plans/56-PLAN-preview-handler.md 3.8): apart from how the file opens.
     preview.checked = r.previewOn;
     previewNow.textContent = r.previewsWith ?? '-';
     previewNow.className = r.previewLexPen ? 'st-ft-lexpen' : r.previewsWith ? '' : 'st-ft-dim';

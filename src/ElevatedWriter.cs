@@ -9,7 +9,7 @@ using System.Text;
 namespace LexPen;
 
 /// <summary>
-/// Saving where the user may not write, and over a read-only file (docs/plans/PLAN-elevated-save.md). LexPen stays
+/// Saving where the user may not write, and over a read-only file (docs/plans/53-PLAN-elevated-save.md). LexPen stays
 /// unelevated: a second LexPen process, started as administrator (Windows' UAC prompt), does the write. It has no window;
 /// it connects to a pipe of LexPen's (each end checks the other's process id) and writes what LexPen sends, one save at a
 /// time, until the pipe closes. An ordinary save ends it after its write; while windows close (LexPen closing) it stays,

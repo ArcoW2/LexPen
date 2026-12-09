@@ -659,7 +659,7 @@ const SETTING_ROWS = [
   { name: 'viewReset', group: 'General', sub: 'Viewing', kind: 'buttons', title: 'Reset to view layout',
     hint: 'The project for viewing gets the view layout again: one window, one pane, no sidebar, outline, formatting bar or ruler, every tab in the preview. Its tabs stay',
     buttons: [['Reset to view layout', 'viewReset']] },
-  // LexPen as a Windows preview handler (docs/plans/PLAN-preview-handler.md 3.5, 3.8): registered how (how it is now, read
+  // LexPen as a Windows preview handler (docs/plans/56-PLAN-preview-handler.md 3.5, 3.8): registered how (how it is now, read
   // from Windows: a live row), its day and night, apart from LexPen's.
   { name: 'previewer', group: 'General', sub: 'Previewer', kind: 'choice', live: true, title: 'LexPen as a previewer',
     hint: 'Programs that show previews (Explorer\'s preview pane) may show files in LexPen. Which file types: File types (App > Windows Explorer)',
@@ -958,7 +958,7 @@ const SETTING_ROWS = [
     options: () => [['', 'Same as the app'], ...themeOptions()] },
   { name: 'zoom', group: 'Preview', kind: 'choice', title: 'Preview zoom', hint: 'Also Ctrl+mouse wheel over a preview',
     options: () => Array.from({ length: 26 }, (_, i) => (5 + i) / 10).map(z => [z, Math.round(z * 100) + '%']) },
-  // docs/plans/PLAN-elevated-save.md: a save where the user may not write.
+  // docs/plans/53-PLAN-elevated-save.md: a save where the user may not write.
   { name: 'elevation', group: 'Files', kind: 'choice', title: 'Saving where administrator rights are needed',
     hint: 'A file in a folder that needs administrator rights (Program Files, Windows): LexPen asks, then Windows asks for the rights. While LexPen closes, one question covers every such file',
     keywords: 'elevated elevation elevate administrator admin permission permissions rights access denied UAC save saving protected',

@@ -6,7 +6,7 @@ using Microsoft.Win32;
 namespace LexPen;
 
 /// <summary>
-/// LexPen as a Windows preview handler (docs/plans/PLAN-preview-handler.md): a COM class LexPen.exe serves itself, as a
+/// LexPen as a Windows preview handler (docs/plans/56-PLAN-preview-handler.md): a COM class LexPen.exe serves itself, as a
 /// local server (registered at its start with CoRegisterClassObject; Windows starts "LexPen.exe -Embedding" when no
 /// LexPen runs). A host (Explorer's preview pane, Foldex) creates one handler per preview it shows, gives it a file
 /// (or a stream) and a window; the handler shows the file in a previewer: a MainForm without a project, a child of the

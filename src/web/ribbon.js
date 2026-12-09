@@ -27,7 +27,7 @@ const rbCall = item => [item.action, ...(item.params ?? [])];
 // A button's name as text (the list of groups that do not fit, Customize): its label, or the action's title when the
 // label is only spaces and line breaks (a button drawn without one, its icon alone).
 const rbName = item => item.label?.trim() ? item.label : actionTitle(item.action, item.params ?? []);
-// A previewer (docs/plans/PLAN-preview-handler.md 3.11) shows the ribbon's Preview tab alone, without tab names,
+// A previewer (docs/plans/56-PLAN-preview-handler.md 3.11) shows the ribbon's Preview tab alone, without tab names,
 // whatever commandBar says; LexPen's windows show that tab only while the ribbon is changed.
 const rbPreviewer = () => typeof previewer !== 'undefined' && !!previewer;
 const rbTabShown = t => rbPreviewer() ? !!t.previewer : !t.previewer || rb.changing;
@@ -558,7 +558,7 @@ async function rbReset() {
   toast('The shipped ribbon' + (rb.changing ? ' (Ctrl+Z takes it back).' : '.'), true);
 }
 
-// New...: first its kind, a tab of LexPen's windows or of the previewer (docs/plans/PLAN-preview-handler.md 3.11; two
+// New...: first its kind, a tab of LexPen's windows or of the previewer (docs/plans/56-PLAN-preview-handler.md 3.11; two
 // rows, as the shipped ones), then its name.
 function rbNewTab(button) {
   const make = previewerTab => async () => {

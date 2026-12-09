@@ -37,7 +37,7 @@ public class RibbonTests : IDisposable
         Assert.Equal(["File", "Home", "Arrange", "Review", "View", "Tools", "Preview", "View and file"], tabs);
     }
 
-    // ---------- The previewer's tabs (docs/plans/PLAN-preview-handler.md 3.11) ----------
+    // ---------- The previewer's tabs (docs/plans/56-PLAN-preview-handler.md 3.11) ----------
 
     static List<JsonNode> PreviewTabs(JsonObject loaded) => loaded["ribbon"]!["tabs"]!.AsArray().Where(t => t!["previewer"]?.GetValue<bool>() == true).Select(t => t!).ToList();
 

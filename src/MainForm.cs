@@ -35,7 +35,7 @@ sealed class MainForm : Form
     /// <see cref="ToDesktop"/>: back on the virtual desktop it was on (at start).</summary>
     // Compare: two files or two folders to compare (--compare), the page starts it. View: the files and the folder come
     // from View in LexPen (the files in Preview, the folder in the Folder pane). Edit: the files come from Edit in LexPen (in
-    // the editor). Previewer: a preview handler's view (docs/plans/PLAN-preview-handler.md): no project, a child of the
+    // the editor). Previewer: a preview handler's view (docs/plans/56-PLAN-preview-handler.md): no project, a child of the
     // host's window, one file in the preview, read-only.
     public sealed record Start(string? Folder, List<string> Files, int Key = 0, bool ToDesktop = false, string[]? Compare = null, bool View = false, bool Edit = false, bool Previewer = false);
 
@@ -1141,7 +1141,7 @@ sealed class MainForm : Form
             case "about":
                 return About();
 
-            // The status bar's Elevated clicked: the kept elevated helper ends (docs/plans/PLAN-elevated-save.md).
+            // The status bar's Elevated clicked: the kept elevated helper ends (docs/plans/53-PLAN-elevated-save.md).
             case "elevationStop":
                 app.Elevated.Stop();
                 return null;
@@ -1181,7 +1181,7 @@ sealed class MainForm : Form
                 return int.TryParse(answer, out var at) ? names[at] : "";
             }
 
-            // A save refused (docs/plans/PLAN-elevated-save.md): `kind` "readOnly" (the file's mark: save anyway, Cancel the
+            // A save refused (docs/plans/53-PLAN-elevated-save.md): `kind` "readOnly" (the file's mark: save anyway, Cancel the
             // default) or "rights" (administrator rights; `closing`: for the rest of LexPen's close too). True: go ahead.
             case "askSaveRefused":
             {
@@ -1898,7 +1898,7 @@ sealed class MainForm : Form
     // A file's bytes written as they are (Hex), as WriteFile writes text: noted as our own write, `backup` kept.
     Task<JsonNode?> HexWrite(JsonNode msg) => SaveBytes(msg, () => Convert.FromBase64String(msg["data"]!.GetValue<string>()));
 
-    // A save's bytes written (docs/plans/PLAN-elevated-save.md). Not written, with { refused }: "readOnly" (the file
+    // A save's bytes written (docs/plans/53-PLAN-elevated-save.md). Not written, with { refused }: "readOnly" (the file
     // has the attribute; `keepReadOnly` writes it anyway, the mark set again after), "rights" (the user may not write
     // there; `closing`: LexPen is closing, the question covers the rest of the close), "cancelled" (`elevated`: written
     // by the elevated helper, and its UAC prompt was cancelled). While a helper runs (a close's, or kept: `keep`, the
@@ -2073,7 +2073,7 @@ sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
-    // ---------- A previewer (docs/plans/PLAN-preview-handler.md) ----------
+    // ---------- A previewer (docs/plans/56-PLAN-preview-handler.md) ----------
 
     /// <summary>A child of the host's window at `bounds` (in its client area); shown the first time.</summary>
     public void EmbedIn(nint parent, Rectangle bounds)

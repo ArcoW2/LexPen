@@ -103,7 +103,7 @@ const RIBBON_ICONS = (() => {
     'highlight.toggle': ['Highlight', p(mark + 'M2 14.5h8')],
     'highlight.note': ['Highlight note', p('M2 2.5h12v8.5H7.5L4.5 14v-3H2zM4.5 5.5h7M4.5 8h4.5')],
     'highlight.remove': ['Remove highlight', p(mark + 'M2 2l12 12')],
-    // The previewer's Preview tab (docs/plans/PLAN-preview-handler.md 3.11): a small marker at the left, as the bookmark
+    // The previewer's Preview tab (docs/plans/56-PLAN-preview-handler.md 3.11): a small marker at the left, as the bookmark
     // of bookmarkNext, an arrow at the right.
     'highlight.next -1': ['Previous highlight', p('M5.5 3l3 3-4 4H2.5l-1-1V7zM1.5 13h6M12 13.5v-10M9.5 6L12 3.5 14.5 6')],
     'highlight.next 1': ['Next highlight', p('M5.5 3l3 3-4 4H2.5l-1-1V7zM1.5 13h6M12 3.5v10M9.5 11L12 13.5 14.5 11')],
