@@ -4854,8 +4854,15 @@
     if (doc.cm) { throw new Error("This document is already in use.") }
     cm.doc = doc;
     doc.cm = cm;
-    estimateLineHeights(cm);
-    loadMode(cm);
+    // LexPen patch (vendor.ps1; docs/plans/51-PLAN-large-files.md 3.1): a doc shown in this editor before keeps its
+    // measured line heights and its colouring state, unless what they were made for changed. Upstream estimates every
+    // height and colours again from the top at every swapDoc: seconds on a large file, at every switch to its tab.
+    var shown = doc.mmShown;
+    var same = shown && shown.cm === cm && shown.wrap === cm.options.lineWrapping &&
+      shown.height === textHeight(cm.display) && shown.width === cm.display.wrapper.clientWidth;
+    if (!same) { estimateLineHeights(cm); }
+    if (!same || !doc.mode || shown.modeOption !== doc.modeOption) { loadMode(cm); }
+    else { startWorker(cm, 100); }
     setDirectionClass(cm);
     cm.options.direction = doc.direction;
     if (!cm.options.lineWrapping) { findMaxLine(cm); }
@@ -8694,6 +8701,9 @@
       swapDoc: methodOp(function(doc) {
         var old = this.doc;
         old.cm = null;
+        // LexPen patch (vendor.ps1): what the doc's line heights and colouring were made for, for when it comes back
+        old.mmShown = { cm: this, wrap: this.options.lineWrapping, height: textHeight(this.display),
+          width: this.display.wrapper.clientWidth, modeOption: old.modeOption };
         // Cancel the current text selection if any (#5821)
         if (this.state.selectingText) { this.state.selectingText(); }
         attachDoc(this, doc);

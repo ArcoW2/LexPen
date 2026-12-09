@@ -53,6 +53,47 @@ Join-Files @(
     'codemirror\addon\runmode\runmode.js',  # language packs: the same colouring in the preview
     'codemirror\addon\hint\show-hint.js'    # word completion (complete.js)
 ) 'editor.js' ";`n"
+
+# LexPen's patches to CodeMirror, applied to editor.js; a piece of upstream code not found once exactly stops here
+# (CodeMirror changed: look at the patch again).
+function Patch-File([string]$target, [string]$old, [string]$new) {
+    $file = Join-Path $out $target
+    $text = Get-Content $file -Raw
+    $at = $text.IndexOf($old)
+    if ($at -lt 0 -or $text.IndexOf($old, $at + 1) -ge 0) { throw "Patch for $target not applied: the code to replace is not there once." }
+    Set-Content -Path $file -Value ($text.Substring(0, $at) + $new + $text.Substring($at + $old.Length)) -NoNewline -Encoding utf8
+}
+# swapDoc keeps a doc's line heights and colouring when it comes back to the same editor (docs/plans/51-PLAN-large-files.md
+# 3.1): upstream estimates every height and colours again from the top at every swap, seconds on a large file.
+Patch-File 'editor.js' @"
+        var old = this.doc;
+        old.cm = null;
+"@.Replace("`r`n", "`n") @"
+        var old = this.doc;
+        old.cm = null;
+        // LexPen patch (vendor.ps1): what the doc's line heights and colouring were made for, for when it comes back
+        old.mmShown = { cm: this, wrap: this.options.lineWrapping, height: textHeight(this.display),
+          width: this.display.wrapper.clientWidth, modeOption: old.modeOption };
+"@.Replace("`r`n", "`n")
+Patch-File 'editor.js' @"
+    cm.doc = doc;
+    doc.cm = cm;
+    estimateLineHeights(cm);
+    loadMode(cm);
+"@.Replace("`r`n", "`n") @"
+    cm.doc = doc;
+    doc.cm = cm;
+    // LexPen patch (vendor.ps1; docs/plans/51-PLAN-large-files.md 3.1): a doc shown in this editor before keeps its
+    // measured line heights and its colouring state, unless what they were made for changed. Upstream estimates every
+    // height and colours again from the top at every swapDoc: seconds on a large file, at every switch to its tab.
+    var shown = doc.mmShown;
+    var same = shown && shown.cm === cm && shown.wrap === cm.options.lineWrapping &&
+      shown.height === textHeight(cm.display) && shown.width === cm.display.wrapper.clientWidth;
+    if (!same) { estimateLineHeights(cm); }
+    if (!same || !doc.mode || shown.modeOption !== doc.modeOption) { loadMode(cm); }
+    else { startWorker(cm, 100); }
+"@.Replace("`r`n", "`n")
+
 Join-Files @('codemirror\lib\codemirror.css', 'codemirror\addon\dialog\dialog.css', 'codemirror\addon\fold\foldgutter.css',
     'codemirror\addon\hint\show-hint.css') 'editor.css' "`n"
 

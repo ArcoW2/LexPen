@@ -116,14 +116,17 @@ than a limit is shown in pieces too, in every tab, normal mode and large-file mo
 
 - **How**: the parts of the line outside the window are hidden with CodeMirror's collapsed marks (markText with
   collapsed); the text itself stays as it is, so editing, find, selections, copy, undo and save see the whole
-  line. In the page only the window of the line is laid out. Each hidden part shows as a small sign at its place
-  ("... 12,345 characters"); a click on it moves the window there.
-- **The window moves with you**: around the cursor; Home, End, Ctrl+Left / Right, a find match or a search result
-  far along the line, a click on a sign, a horizontal scroll past the window's edge: the window moves first, then
-  the cursor goes there. Typing in the window grows or shrinks it; the marks are placed again after the change.
-- **Wrap**: on, the window wraps as any line; off, the horizontal scroll bar covers the window.
-- **The limit and the window's size**: set by LexPen from measurements, not a setting: [not yet measured] (as
-  long a window as lays out within the limit of 3.1).
+  line. In the page only the window of the line is laid out. Nothing shows that a part is hidden: each hidden part
+  is replaced by an empty space of the size its text would take (wrapped: its rows; not wrapped: its width), so the
+  line keeps its size, the scroll bars stay right and columns line up with the other lines.
+- **The window moves with you**, before an empty part comes into view: scrolling (down through a wrapped line, or
+  sideways), the cursor (Home, End, PgDn, Ctrl+Left / Right), a find match or a search result far along the line.
+  Scrolled, what is on screen stays where it was. Typing in the window grows or shrinks it; the marks are placed
+  again after the change.
+- **Wrap**: on, the window is two screens of rows; off, four widths of the view.
+- **The limit**: a line a quarter longer than the window, and at least 1000 characters (set by LexPen, not a
+  setting). Measured with the 25 MB capture log: a switch to its tab 161-375 ms wrapped (was 1386-1680), 317-512 ms
+  not wrapped (was 2671-3094); no empty part in view in 60 scroll steps either way.
 - **Colouring** of such a line: as today (CodeMirror's maxHighlightLength, 10,000 characters, PLAN-long-lines.md),
   until 3.5 colours it in full.
 - **Large-file mode**: the same for the lines of the window of lines (3.4); there a line can be longer than the

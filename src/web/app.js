@@ -1462,16 +1462,21 @@ async function showActive(pane) {
       loadBookmarks(tab.doc).then(() => pane.active === tab && paintBookmarks(pane));
       loadRulerLines(tab.doc);   // the ruler's tab stops and helper lines (ruler.js)
       if (tab.doc.gitHead === undefined) loadGitHead(tab.doc).then(() => pane.active === tab && paintGit(pane));
+      // Setting the mode re-colours the whole file, even when it is the same: only when this doc's own mode changed
+      // (each doc keeps its colouring across tab switches: the patch in vendor/editor.js swapDoc).
       const mode = editorMode(tab.doc), modeKey = JSON.stringify(mode);
-      if (pane.modeKey !== modeKey) {   // setting the mode re-colours the whole file, even when it is the same
-        pane.modeKey = modeKey;
+      if (doc.mmModeKey !== modeKey) {
+        doc.mmModeKey = modeKey;
         pane.cm.setOption('mode', mode);
       }
       pane.cm.setOption('readOnly', !editable(tab));
       applyTabStops(pane, tab.doc);   // tab and indent sizes of its language (tabs.js)
       for (const el of [pane.editorEl, pane.el]) if (tab.doc.language) el.dataset.lang = tab.doc.language; else delete el.dataset.lang;
       fillCodeBar(pane);
-      pane.cm.refresh();
+      // Measured again only when the editor's size changed (shown after the preview alone, the window resized): a
+      // refresh estimates every line height again, seconds on a large file (docs/plans/51-PLAN-large-files.md 3.1).
+      const box = pane.cm.getWrapperElement(), size = box.clientWidth + 'x' + box.clientHeight;
+      if (pane.cmSize !== size) { pane.cmSize = size; pane.cm.refresh(); }
       updateInnerBar(pane);
       refreshFormatBar(pane);
     }
@@ -5241,8 +5246,8 @@ events.languages = ({ languages }) => {
   applyLanguages(languages);
   refreshTree(false);   // known file types (knownFile) may have changed
   for (const doc of docs) doc.outline = null;
-  for (const tab of allTabs()) tab.stale = true;
-  for (const pane of panes) pane.modeKey = pane.codeBarKey = pane.gutterKey = null;
+  for (const tab of allTabs()) { tab.stale = true; if (tab.cmDoc) tab.cmDoc.mmModeKey = null; }   // modes set again
+  for (const pane of panes) pane.codeBarKey = pane.gutterKey = null;
   showAll();
   host('settingDefs', { defs: settingDefs() });
 };
