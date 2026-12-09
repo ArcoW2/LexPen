@@ -512,7 +512,15 @@ function makeDoc({ path = null, draft = null, text = '', encoding = 'UTF-8' }) {
 }
 
 async function loadDoc(path) {
-  const got = await host('read', { path });
+  let got = await host('read', { path, ask: true });
+  // Larger than the setting openMaxSize (Settings > Files): read only when you say so.
+  if (got.tooLarge) {
+    const mb = n => (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0);
+    if (!await confirmBox(`${nameOf(path)} is ${mb(got.tooLarge)} MB, larger than ${mb(got.limit)} MB (Settings > Files > ` +
+        `Ask before opening a file larger than). A very large file can make the editor slow. Open it?`, 'Open'))
+      throw new Error(`${nameOf(path)} was not opened.`);
+    got = await host('read', { path });
+  }
   // Not text, a kind a pack knows by its first bytes, whatever the file's name (docs/plans/executed/PLAN-non-text-files.md).
   if (got.kind) return loadKindDoc(path, got.kind);
   if (got.binary) return loadBinaryDoc(path, got.readOnly);

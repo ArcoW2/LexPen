@@ -24,9 +24,6 @@ sealed class MainForm : Form
     // The clipboard format that marks a text as a block (column), as Visual Studio and Notepad++ write and read it.
     const string ColumnFormat = "MSDEVColumnSelect";
 
-    // Larger files are not opened.
-    const long MaxFileSize = 10 * 1024 * 1024;
-
     internal static readonly Dictionary<string, string> ImageTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg",
@@ -595,7 +592,7 @@ sealed class MainForm : Form
                 "gitState" => await Task.Run(() => GitState(msg["path"]!.GetValue<string>())),
                 "folderList" => await Task.Run(() => FolderList(msg)),
                 "format" => await Task.Run(() => Format(msg)),
-                "read" => await ReadFile(msg["path"]!.GetValue<string>()),
+                "read" => await ReadFile(msg["path"]!.GetValue<string>(), msg["ask"]?.GetValue<bool>() == true),
                 "write" => await WriteFile(msg),
                 // Hex (docs/plans/executed/PLAN-hex-view.md): a file's bytes read and written whole, as base64; a text tab's
                 // text as it would be saved (encoded as a save does), and bytes changed in Hex read back as its text.
@@ -1735,8 +1732,6 @@ sealed class MainForm : Form
     // The tree lists every file, so refuse what cannot be shown as text.
     static (string Text, string Encoding) ReadText(string path)
     {
-        if (new FileInfo(path).Length > MaxFileSize)
-            throw new IOException($"{Path.GetFileName(path)} is too large to open (over {MaxFileSize / 1024 / 1024} MB).");
         // Shared: a file another program has open for writing (a log) can be read all the same.
         byte[] bytes;
         using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -1856,8 +1851,10 @@ sealed class MainForm : Form
     // A file read off the UI thread. Read-only on disk: the tab opens read-only (it cannot be saved anyway). A
     // language chosen for this file before (the selector), else null: by extension. A file that is not text but a kind
     // a pack knows by its first bytes (a PDF, docs/plans/executed/PLAN-non-text-files.md): { kind }, no text, whatever its
-    // name. A text file named as such a kind (x.pdf): notKind, that kind, and never that kind's language.
-    async Task<JsonNode?> ReadFile(string path)
+    // name. A text file named as such a kind (x.pdf): notKind, that kind, and never that kind's language. `ask`: a
+    // text file larger than the setting openMaxSize is not read, { tooLarge: its size, limit } instead, so the page
+    // asks first and reads it again without `ask`.
+    async Task<JsonNode?> ReadFile(string path, bool ask = false)
     {
         var languages = app.Languages;
         var kind = await Task.Run(() => LanguagePacks.KindOf(languages, path, Head(path)));
@@ -1865,6 +1862,9 @@ sealed class MainForm : Form
         // Neither text nor a kind LexPen knows: its bytes, in Hex (docs/plans/executed/PLAN-hex-view.md; hexRead reads them).
         if (await Task.Run(() => HexFile.IsBinary(path)))
             return new JsonObject { ["binary"] = true, ["readOnly"] = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0 };
+        var limit = app.OpenMaxSize;
+        if (ask && limit > 0 && new FileInfo(path).Length is var size && size > limit)
+            return new JsonObject { ["tooLarge"] = size, ["limit"] = limit };
         var (text, encoding, readOnly) = await Task.Run(() =>
         {
             var (t, e) = ReadText(path);

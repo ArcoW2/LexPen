@@ -2356,6 +2356,10 @@ sealed class AppHost : ApplicationContext
         }
     }
 
+    /// <summary>The setting openMaxSize in bytes: opening a larger file asks first; 0: never asks.</summary>
+    public long OpenMaxSize => (long)((settings["values"]?["openMaxSize"]?.GetValueKind() == JsonValueKind.Number
+        ? Math.Max(0, settings["values"]!["openMaxSize"]!.GetValue<double>()) : 10) * 1024 * 1024);
+
     // ---------- Find history (FindHistory), shared by all windows ----------
 
     int FindHistoryMax => settings["values"]?["findHistory"]?.GetValueKind() == JsonValueKind.Number

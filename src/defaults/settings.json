@@ -136,6 +136,8 @@
   // ---------- Files ----------
   "elevation": "short",           // a save where administrator rights are needed: "short" (ask at every save),
                                   // "keep" (ask once, stay elevated until stopped in the status bar), "never"
+  "openMaxSize": 10,              // MB: opening a larger file asks first whether to read it (0: never asks); the
+                                  // whole text is held in the editor, so a very large file can be slow
   "backup": true,                 // saving keeps the old file as name.ext.bak
   "showBackupFiles": false,       // the folder pane lists the .bak files too
   "preloadDefinitions": false,    // a folder opened: its definitions (F12) read at once in the background, in memory only

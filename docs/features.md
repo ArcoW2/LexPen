@@ -729,8 +729,9 @@ which ends a while after the last preview).
   Foldername. Greyed out on a draft never saved. Each is the action `file.copy` with its part (`name`, `nameExt`,
   `dir`, `full`, `relDir`, `relFull`), so a key in keys.json and macros can use it.
 - **Code files**: JSON, YAML, PowerShell and C# (`.json`, `.yaml`, `.yml`, `.ps1`, `.psm1`, `.psd1`, `.cs`) are
-  shown and edited with syntax highlighting. Other text files open as plain text; binary files and files over
-  10 MB are refused.
+  shown and edited with syntax highlighting. Other text files open as plain text; binary files open in Hex. A file
+  larger than the setting openMaxSize (Settings > Files > Ask before opening a file larger than; 10 MB, 0: never
+  asks) asks first whether to open it.
 - **View and Edit in LexPen** (Settings > App > Windows Explorer): Explorer's right-click menu gets "View in
   LexPen" (files and folders) and "Edit in LexPen" (files), together between two lines or in a "LexPen" submenu.
   View opens the file in the project for viewing ("View" by default, a setting chooses another), in the preview
