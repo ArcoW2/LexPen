@@ -1,8 +1,7 @@
 # Plan: large-file mode, a file of any size opened and edited without blocking
 
-Status: draft 2026-12-08, revised 2026-12-09 (twice); in progress on the branch `plan-51`: step 1 measured (3.1),
-waiting on open question 1. The number in the file name is the priority;
-rename to reorder.
+Status: draft 2026-12-08, revised 2026-12-09 (three times); in progress on the branch `plan-51`: step 1 measured
+(3.1). The number in the file name is the priority; rename to reorder.
 
 ## 1. What this is about
 
@@ -13,7 +12,7 @@ CodeMirror document. A .NET string also stops at about 1 G characters. The quick
 a larger file asks first whether to read it) only moves the question to you; it does not lift the ceiling.
 
 Below that ceiling LexPen also blocks: opening a large file, and even selecting its tab, leaves the window without
-response for a noticeable time (seen with a 25 MB file; [not yet measured] how long and in which steps).
+response for a noticeable time: 1.4 to 3.1 s with a 25 MB file, most of it for its very long lines (3.1).
 
 The goal: open, scroll, edit, find, replace and save a file of any size (a log of several GB), as UltraEdit does,
 with the editing behaving as in any other tab: typing, selections, column mode, undo, cut / copy / paste, save, full
@@ -27,7 +26,8 @@ piece table over it, and a line index and the colouring state are built in the b
 only a window of lines around the view, swapped as you scroll, with a scroll bar for the whole file; every edit in
 the window is sent to the host. Find, replace and save run in the background, streaming. Every operation whose time
 grows with the file runs off the UI thread and in steps, with its progress in the status bar; the window keeps
-taking input meanwhile. Features that need the whole text in the page are off in this mode, and the tab says so.
+taking input meanwhile. A very long line, in any file, is shown in the same way across: only the part of it in
+view is in the page. Features that need the whole text in the page are off in this mode, and the tab says so.
 
 ## 3. Details
 
@@ -54,9 +54,9 @@ taking input meanwhile. Features that need the whole text in the page are off in
 
   The host's read itself (1388 ms) runs off the UI thread; the page blocks only to take the message in (225 ms).
   So the page's own work is the problem, in two parts: the bracket analysis and other whole-text work at open, and
-  CodeMirror laying out the lines in view on every switch to the tab. Long lines make the second about three times (wrapped) to
-  six times (unwrapped) worse than short ones at the same size, so very long lines are a cause of their own, not only the size
-  (open question 1).
+  CodeMirror laying out the lines in view on every switch to the tab. Long lines make the second about three
+  times (wrapped) to six times (unwrapped) worse than short ones at the same size, so very long lines are a cause
+  of their own, not only the size: 3.4a.
 - **Test of the rule**: a keystroke typed while the operation runs is shown within a short time; [not yet
   chosen] the limit (to be set from the measurements, not guessed).
 
@@ -107,6 +107,27 @@ taking input meanwhile. Features that need the whole text in the page are off in
   in the host. Copying one reads it from the host in the background and puts it on the clipboard whole, without a
   question; deleting or typing over it is one host change.
 - **Go to line, bookmarks, Position back**: by line number through the host; the window moves to it.
+
+### 3.4a Very long lines: a window across the line
+
+CodeMirror 5 puts a whole line in the page, and laying out a line of 168,889 characters is what blocks the most
+(3.1), wrapped or not. A window of lines does not help: one line in view is still the whole line. So a line longer
+than a limit is shown in pieces too, in every tab, normal mode and large-file mode alike.
+
+- **How**: the parts of the line outside the window are hidden with CodeMirror's collapsed marks (markText with
+  collapsed); the text itself stays as it is, so editing, find, selections, copy, undo and save see the whole
+  line. In the page only the window of the line is laid out. Each hidden part shows as a small sign at its place
+  ("... 12,345 characters"); a click on it moves the window there.
+- **The window moves with you**: around the cursor; Home, End, Ctrl+Left / Right, a find match or a search result
+  far along the line, a click on a sign, a horizontal scroll past the window's edge: the window moves first, then
+  the cursor goes there. Typing in the window grows or shrinks it; the marks are placed again after the change.
+- **Wrap**: on, the window wraps as any line; off, the horizontal scroll bar covers the window.
+- **The limit and the window's size**: set by LexPen from measurements, not a setting: [not yet measured] (as
+  long a window as lays out within the limit of 3.1).
+- **Colouring** of such a line: as today (CodeMirror's maxHighlightLength, 10,000 characters, PLAN-long-lines.md),
+  until 3.5 colours it in full.
+- **Large-file mode**: the same for the lines of the window of lines (3.4); there a line can be longer than the
+  page may hold at all, so the host sends only the window of the line, not the whole line.
 
 ### 3.5 Colouring: full, as in any tab
 
@@ -195,8 +216,9 @@ Each item is a candidate for a later step; the order is your call.
 
 ### 3.11 Steps
 
-1. Measure the waits of today (opening the 25 MB file, selecting its tab) and remove what blocks in normal mode;
-   the status bar's progress for background work.
+1. Measure the waits of today (opening the 25 MB file, selecting its tab) and remove what blocks in normal mode:
+   the window across very long lines (3.4a), the bracket analysis and other whole-text work at open off the main
+   thread; the status bar's progress for background work.
 2. Host: line index and windowed reading (scrolling a huge file, read-only for the moment, behind a switch).
 3. Host: piece table, edits from the page, undo / redo.
 4. Page: the window, the separate scroll bar, edits sent, selections beyond the window, copy.
@@ -226,10 +248,4 @@ Each item is a candidate for a later step; the order is your call.
 
 ## 4. Open questions
 
-1. Very long lines. CodeMirror 5 puts a whole line in the page, and laying out a line of 168,889 characters is
-   what blocks the most (3.1), whether wrapped or not. The window of lines (3.4) does not help with that: one line
-   in view is still the whole line. Options: (a) a window across the line as well: a line longer than a limit is
-   shown in pieces of it around the cursor and the view, the rest swapped in as you scroll sideways or move along
-   it (wrap then shows only the piece); (b) such a line wraps always and is shown as many short lines that are one
-   line to the file (a virtual line break); (c) leave
-   long lines as they are and only remove the other blocks. (a) and (b) both work in normal mode too. Which one?
+None.
