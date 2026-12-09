@@ -7,6 +7,9 @@
 // Loaded together with the editor (see loadEditor).
 
 const BRACKET_WINDOW = 2000;   // lines read above and below the cursor; past them: no highlight rather than a wrong one
+// ...and at most so many characters each way, so very long lines do not make it the whole file (docs/plans/
+// 51-PLAN-large-files.md 3.1: 25 MB in 3094 lines took about 0.3 s, at every change)
+const BRACKET_CHARS = 200000;
 const BRACKET_SIGNS = [['(', ')'], ['[', ']'], ['{', '}']];
 
 // The lines the matcher reads: the cursor's language, at most BRACKET_WINDOW lines each way; inside a part of
@@ -16,9 +19,9 @@ function bracketScope(cm, line) {
   if (!doc) return null;
   const fileLang = languageOf(doc), langAt = l => lineLanguage(cm, l) ?? fileLang, lang = langAt(line);
   const inner = lang !== fileLang, last = cm.lastLine();
-  let from = line, to = line;
-  while (from > 0 && line - from < BRACKET_WINDOW && (!inner || langAt(from - 1) === lang)) from--;
-  while (to < last && to - line < BRACKET_WINDOW && (!inner || langAt(to + 1) === lang)) to++;
+  let from = line, to = line, up = 0, down = 0;
+  while (from > 0 && line - from < BRACKET_WINDOW && up < BRACKET_CHARS && (!inner || langAt(from - 1) === lang)) up += cm.getLine(--from).length + 1;
+  while (to < last && to - line < BRACKET_WINDOW && down < BRACKET_CHARS && (!inner || langAt(to + 1) === lang)) down += cm.getLine(++to).length + 1;
   const cutTop = from > 0 && (!inner || langAt(from - 1) === lang), cutBottom = to < last && (!inner || langAt(to + 1) === lang);
   return { lang, from, to, langAt, cutTop, cutBottom };
 }
@@ -31,7 +34,9 @@ function bracketAnalysis(cm, line) {
   const sc = bracketScope(cm, line);
   if (!sc) return null;
   const doc = cm.getDoc(), gen = cm.changeGeneration(), c = doc.mmBrackets;
-  const half = BRACKET_WINDOW / 2;
+  // Kept while the cursor stays in the middle half of the window read (lines; a window cut short by BRACKET_CHARS
+  // has fewer)
+  const half = c ? Math.min(BRACKET_WINDOW / 2, Math.max(1, Math.floor((c.to - c.from) / 4))) : 0;
   if (c && c.gen === gen && c.lang === sc.lang && line >= c.from && line <= c.to
       && (c.from === sc.from || (c.from < sc.from && line - c.from >= half))
       && (c.to === sc.to || (c.to > sc.to && c.to - line >= half))) return c;
