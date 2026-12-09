@@ -1,6 +1,7 @@
 # Plan: large-file mode, a file of any size opened and edited without blocking
 
-Status: draft 2026-12-08, revised 2026-12-09 (twice); not started. The number in the file name is the priority;
+Status: draft 2026-12-08, revised 2026-12-09 (twice); in progress on the branch `plan-51`: step 1 measured (3.1),
+waiting on open question 1. The number in the file name is the priority;
 rename to reorder.
 
 ## 1. What this is about
@@ -41,10 +42,21 @@ taking input meanwhile. Features that need the whole text in the page are off in
 - **What you can do meanwhile**: scroll, type, switch tabs, close the tab. Work for a tab that is closed is
   cancelled. Work whose result an edit makes stale (colouring, find all after the edit point) starts again from
   the edit.
-- **First measure, then fix**: the waits seen now (opening the 25 MB file, selecting its tab) are measured first
-  with the page's performance profiler and a timer in the host, step by step (read, decode, message, CodeMirror's
-  setValue, the outline, the gutter markers, colouring, layout). [not yet measured] which steps take the time.
-  What blocks in normal mode is fixed there too, not only in large-file mode.
+- **First measure, then fix**: what blocks in normal mode is fixed there too, not only in large-file mode.
+  Measured 2026-12-09 (Release build, a throwaway data folder, driven over the WebView2 debug port; a 10 ms
+  heartbeat in the page records every gap over 50 ms, the CDP profiler gives the self time per function):
+
+  | File (about 25 MB) | Open: longest block | Back to its tab: longest block | Where the time goes |
+  |---|---|---|---|
+  | The capture log, 3094 lines up to 168,889 characters, wrap on | 1717 ms (3 blocks, 3296 ms in all) | 1386 ms, 1680 ms | CodeMirror's layout: updateHeightsInViewport, updateGutterSpace (about 1.3 to 1.5 s); at open also the bracket analysis (rfTokenize, rfSimulate, formatPairs: about 0.5 s) and readEol (130 ms) |
+  | The same, wrap off | [not measured] | 3094 ms, 2671 ms | The same layout functions, more (unwrapped lines are wider) |
+  | 240,000 short lines (105 characters), wrap on | 830 ms | 519 ms, 500 ms | Layout (updateHeightsInViewport, updateGutterSpace), linesOf (gutter.js), getValue |
+
+  The host's read itself (1388 ms) runs off the UI thread; the page blocks only to take the message in (225 ms).
+  So the page's own work is the problem, in two parts: the bracket analysis and other whole-text work at open, and
+  CodeMirror laying out the lines in view on every switch to the tab. Long lines make the second about three times (wrapped) to
+  six times (unwrapped) worse than short ones at the same size, so very long lines are a cause of their own, not only the size
+  (open question 1).
 - **Test of the rule**: a keystroke typed while the operation runs is shown within a short time; [not yet
   chosen] the limit (to be set from the measurements, not guessed).
 
@@ -214,4 +226,10 @@ Each item is a candidate for a later step; the order is your call.
 
 ## 4. Open questions
 
-None.
+1. Very long lines. CodeMirror 5 puts a whole line in the page, and laying out a line of 168,889 characters is
+   what blocks the most (3.1), whether wrapped or not. The window of lines (3.4) does not help with that: one line
+   in view is still the whole line. Options: (a) a window across the line as well: a line longer than a limit is
+   shown in pieces of it around the cursor and the view, the rest swapped in as you scroll sideways or move along
+   it (wrap then shows only the piece); (b) such a line wraps always and is shown as many short lines that are one
+   line to the file (a virtual line break); (c) leave
+   long lines as they are and only remove the other blocks. (a) and (b) both work in normal mode too. Which one?
