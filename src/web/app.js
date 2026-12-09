@@ -810,7 +810,8 @@ function loadEditor() {
   // format.js: the formatting commands and bar; it needs CodeMirror, so it comes second.
   return editorLoaded ??= loadScript('vendor/editor.js').then(() => loadScript('format.js'))
     .then(() => loadScript('bookmarks.js')).then(() => loadScript('diff.js')).then(() => loadScript('gutter.js')).then(() => loadScript('brackets.js'))
-    .then(() => loadScript('guides.js')).then(() => loadScript('complete.js')).then(() => loadScript('overview.js'));
+    .then(() => loadScript('guides.js')).then(() => loadScript('complete.js')).then(() => loadScript('overview.js'))
+    .then(() => loadScript('longlines.js'));
 }
 
 // The editor mode: the language's, with blocks of other languages and lines you set (documentMode, languages.js).
@@ -926,6 +927,7 @@ async function ensureEditor(pane) {
   pane.cm.on('paste', (cm, e) => onEditorPaste(pane, e));
   pane.cm.on('change', (cm, change) => electricReformat(cm, change));   // a closing word typed: its column (format.js)
   pane.cm.on('beforeChange', (cm, change) => { if (typeof sortBeforeChange === 'function') sortBeforeChange(pane, change); });   // Undo / Redo of a sort: its highlights along (sort.js)
+  llSetup(pane.cm);   // very long lines in a window across the line (longlines.js)
   setupColumn(pane);   // column mode and blocks (column.js); its paste handler comes after the picture one
   setupVirtual(pane);   // the cursor past the end of the line (virtual.js); its keys before column mode's
   setupCursors(pane);   // multiple cursors (cursors.js); its keys before virtual.js's
@@ -1454,6 +1456,7 @@ async function showActive(pane) {
       await track(ensureEditor(pane));
       if (pane.active !== tab) return;
       const doc = tabDoc(tab);
+      llPrepare(pane.cm, doc);   // its very long lines in windows before it is drawn (longlines.js)
       if (pane.cm.getDoc() !== doc) pane.cm.swapDoc(doc);
       setupGutter(pane);
       loadBookmarks(tab.doc).then(() => pane.active === tab && paintBookmarks(pane));
@@ -3871,7 +3874,10 @@ const setWrap = on => setSetting('wrap', on);
 
 // Wrap long lines: the editor's (setting wrap); the code blocks of the preview have their own (previewWrap).
 function applyWrap(on) {
-  for (const pane of panes) pane.cm?.setOption('lineWrapping', on);
+  for (const pane of panes) if (pane.cm) {
+    llPrepare(pane.cm, pane.cm.getDoc(), on);   // the long lines' windows for wrap on / off first (longlines.js)
+    pane.cm.setOption('lineWrapping', on);
+  }
   relayout();
 }
 
