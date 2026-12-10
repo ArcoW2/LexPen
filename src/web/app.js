@@ -433,13 +433,15 @@ const EOL_NAMES = { '\r\n': 'CRLF', '\n': 'LF', '\r': 'CR' };
 const newFileEol = () => EOLS[setting('newFileEol')] ?? '\r\n';
 
 // The line end of a read text: the kind most lines end with; without a line break, a new file's (the setting).
+// Counted with indexOf, so the search runs natively and only line ends cost a step: a character-by-character loop
+// took about 95 ms on a 25 MB file at open (docs/plans/51-PLAN-large-files.md 3.1).
 function readEol(doc, text) {
   let crlf = 0, lf = 0, cr = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 13) { if (text.charCodeAt(i + 1) === 10) { crlf++; i++; } else cr++; }
-    else if (c === 10) lf++;
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) {
+    if (i > 0 && text.charCodeAt(i - 1) === 13) crlf++; else lf++;
   }
+  for (let i = text.indexOf('\r'); i >= 0; i = text.indexOf('\r', i + 1)) cr++;
+  cr -= crlf;
   const kinds = [['\r\n', crlf], ['\n', lf], ['\r', cr]].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   doc.eol = doc.savedEol = kinds.length ? kinds[0][0] : newFileEol();
   doc.mixed = doc.savedMixed = kinds.length > 1;
@@ -1456,27 +1458,31 @@ async function showActive(pane) {
       await track(ensureEditor(pane));
       if (pane.active !== tab) return;
       const doc = tabDoc(tab);
-      llPrepare(pane.cm, doc);   // its very long lines in windows before it is drawn (longlines.js)
-      if (pane.cm.getDoc() !== doc) pane.cm.swapDoc(doc);
-      setupGutter(pane);
-      loadBookmarks(tab.doc).then(() => pane.active === tab && paintBookmarks(pane));
-      loadRulerLines(tab.doc);   // the ruler's tab stops and helper lines (ruler.js)
-      if (tab.doc.gitHead === undefined) loadGitHead(tab.doc).then(() => pane.active === tab && paintGit(pane));
-      // Setting the mode re-colours the whole file, even when it is the same: only when this doc's own mode changed
-      // (each doc keeps its colouring across tab switches: the patch in vendor/editor.js swapDoc).
-      const mode = editorMode(tab.doc), modeKey = JSON.stringify(mode);
-      if (doc.mmModeKey !== modeKey) {
-        doc.mmModeKey = modeKey;
-        pane.cm.setOption('mode', mode);
-      }
-      pane.cm.setOption('readOnly', !editable(tab));
-      applyTabStops(pane, tab.doc);   // tab and indent sizes of its language (tabs.js)
-      for (const el of [pane.editorEl, pane.el]) if (tab.doc.language) el.dataset.lang = tab.doc.language; else delete el.dataset.lang;
-      fillCodeBar(pane);
-      // Measured again only when the editor's size changed (shown after the preview alone, the window resized): a
-      // refresh estimates every line height again, seconds on a large file (docs/plans/51-PLAN-large-files.md 3.1).
-      const box = pane.cm.getWrapperElement(), size = box.clientWidth + 'x' + box.clientHeight;
-      if (pane.cmSize !== size) { pane.cmSize = size; pane.cm.refresh(); }
+      // One operation: the editor lays out the view once at its end, not after each option set below (a 25 MB file:
+      // the style and layout worked out again 34 times, docs/plans/51-PLAN-large-files.md 3.1).
+      pane.cm.operation(() => {
+        llPrepare(pane.cm, doc);   // its very long lines in windows before it is drawn (longlines.js)
+        if (pane.cm.getDoc() !== doc) pane.cm.swapDoc(doc);
+        setupGutter(pane);
+        loadBookmarks(tab.doc).then(() => pane.active === tab && paintBookmarks(pane));
+        loadRulerLines(tab.doc);   // the ruler's tab stops and helper lines (ruler.js)
+        if (tab.doc.gitHead === undefined) loadGitHead(tab.doc).then(() => pane.active === tab && paintGit(pane));
+        // Setting the mode re-colours the whole file, even when it is the same: only when this doc's own mode changed
+        // (each doc keeps its colouring across tab switches: the patch in vendor/editor.js swapDoc).
+        const mode = editorMode(tab.doc), modeKey = JSON.stringify(mode);
+        if (doc.mmModeKey !== modeKey) {
+          doc.mmModeKey = modeKey;
+          pane.cm.setOption('mode', mode);
+        }
+        pane.cm.setOption('readOnly', !editable(tab));
+        applyTabStops(pane, tab.doc);   // tab and indent sizes of its language (tabs.js)
+        for (const el of [pane.editorEl, pane.el]) if (tab.doc.language) el.dataset.lang = tab.doc.language; else delete el.dataset.lang;
+        fillCodeBar(pane);
+        // Measured again only when the editor's size changed (shown after the preview alone, the window resized): a
+        // refresh estimates every line height again, seconds on a large file (docs/plans/51-PLAN-large-files.md 3.1).
+        const box = pane.cm.getWrapperElement(), size = box.clientWidth + 'x' + box.clientHeight;
+        if (pane.cmSize !== size) { pane.cmSize = size; pane.cm.refresh(); }
+      });
       updateInnerBar(pane);
       refreshFormatBar(pane);
     }

@@ -39,7 +39,10 @@ function paintChanges(pane) {
   if (!cm || !doc) return;
   // The hunks also feed the overview ruler (overview.js), which can show them while the gutter column is off.
   const wanted = gutterOn('changes') || overviewKind('changes');
-  pane.changeHunks = wanted && doc.savedText !== undefined ? diffLines(linesOf(doc.savedText), linesOf(cm.getValue())) : [];
+  // Unchanged since read or saved: no changes, without comparing the whole text (a 25 MB file at open).
+  // The tab's Doc is linked to doc.cmDoc with a shared history, so the root's generation answers for it.
+  const clean = !!doc.cmDoc?.isClean(doc.savedGeneration);
+  pane.changeHunks = wanted && doc.savedText !== undefined && !clean ? diffLines(linesOf(doc.savedText), linesOf(cm.getValue())) : [];
   if (!gutterOn('changes') || doc.savedText === undefined) return cm.clearGutter(CHANGE_GUTTER);
   const hunks = pane.changeHunks;
   paintHunks(cm, CHANGE_GUTTER, hunks, kind => ({ added: 'Added', changed: 'Changed', removed: 'Removed' })[kind] + ' since the last save');

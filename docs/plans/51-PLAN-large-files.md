@@ -1,7 +1,7 @@
 # Plan: large-file mode, a file of any size opened and edited without blocking
 
 Status: draft 2026-12-08, revised 2026-12-09 (three times); in progress on the branch `plan-51`: step 1 measured
-(3.1). The number in the file name is the priority; rename to reorder.
+and the whole-text work at open and on a tab switch cut back (3.1, 3.4a); the status bar's progress not built. The number in the file name is the priority; rename to reorder.
 
 ## 1. What this is about
 
@@ -57,6 +57,17 @@ view is in the page. Features that need the whole text in the page are off in th
   CodeMirror laying out the lines in view on every switch to the tab. Long lines make the second about three
   times (wrapped) to six times (unwrapped) worse than short ones at the same size, so very long lines are a cause
   of their own, not only the size: 3.4a.
+
+  After the window across long lines (3.4a), measured 2026-12-10 the same way (the capture log, wrap on): opening
+  it still blocked 632 ms in one piece, and every tab switch, to it or away from it, 150 to 170 ms. The open:
+  readEol counting line ends character by character (96 ms); showActive setting the editor's options one by one,
+  each followed by a layout of the view (the style worked out again 34 times, about 130 ms); the change markers
+  diffing the whole text against itself while it was unchanged; the highlights window reading the whole text with
+  no highlights in it. Fixed: line ends counted with indexOf, the editor's set-up in one CodeMirror operation, no
+  diff and no text read when there is nothing to find. Now, over three runs: open 273 to 332 ms longest block,
+  tab switches 0 to 66 ms. Of what remains at open, the page taking in the 25 MB message is 150 to 208 ms (the
+  host's read alone, without any page work), which only the window of lines (3.4) removes; the rest [not yet
+  broken down].
 - **Test of the rule**: a keystroke typed while the operation runs is shown within a short time; [not yet
   chosen] the limit (to be set from the measurements, not guessed).
 
