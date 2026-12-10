@@ -59,6 +59,8 @@ function call(op, args, send) {
 }
 function host(op, args) {
   const result = call(op, args, msg => chrome.webview.postMessage(msg));
+  const what = WORK_LABELS[op];
+  if (what && args?.path) workWhile(lastId, `${what} ${nameOf(args.path)}...`, result);
   // Not busy while the user is looking at a native dialog, nor for writes in the background.
   return /^(pick|confirm|close|draft|docText|session)/.test(op) ? result : track(result);
 }
@@ -67,6 +69,33 @@ const hostFiles = (files, op = 'droppedFiles', args = {}) =>
   track(call(op, args, msg => chrome.webview.postMessageWithAdditionalObjects(msg, files)));
 
 const events = {};   // host -> page, by name; filled further down
+
+// ---------- Work in the background, in the status bar (docs/plans/51-PLAN-large-files.md) ----------
+// A file read or saved through the host: what and how far, the oldest first, "+n" for the others. Shown only once it
+// has run WORK_SHOW_MS, so a small file's read does not flash in the bar.
+const WORK_LABELS = { read: 'Reading', hexRead: 'Reading', write: 'Saving', hexWrite: 'Saving', writePdf: 'Saving' };
+const WORK_SHOW_MS = 300;
+const works = new Map();   // request id -> { label, percent, shown }
+function workWhile(id, label, promise) {
+  const work = { label, percent: null, shown: false };
+  works.set(id, work);
+  const timer = setTimeout(() => { work.shown = true; showWork(); }, WORK_SHOW_MS);
+  const end = () => { clearTimeout(timer); works.delete(id); showWork(); };
+  promise.then(end, end);
+}
+function showWork() {
+  const el = document.querySelector('.mm-st-work'), shown = [...works.values()].filter(w => w.shown);
+  el.hidden = !shown.length;
+  if (!shown.length) return;
+  const w = shown[0];
+  // At 100% the bytes are in and the text is being decoded and sent: no percent for that part.
+  el.textContent = w.label + (w.percent !== null && w.percent < 100 ? ` ${w.percent}%` : '') + (shown.length > 1 ? ` +${shown.length - 1}` : '');
+}
+// The host's read of a large file, piece by piece (MainForm.ReadFile).
+events.readProgress = m => {
+  const work = works.get(m.id);
+  if (work) { work.percent = m.percent; if (work.shown) showWork(); }
+};
 
 // ---------- Settings (settings.json, see SettingsFile.cs) ----------
 // Every window holds the merged set (the defaults with your settings.json on top). A change goes to the host,

@@ -1,7 +1,8 @@
 # Plan: large-file mode, a file of any size opened and edited without blocking
 
 Status: draft 2026-12-08, revised 2026-12-09 (three times); in progress on the branch `plan-51`: step 1 measured
-and the whole-text work at open and on a tab switch cut back (3.1, 3.4a); the status bar's progress not built. The number in the file name is the priority; rename to reorder.
+and the whole-text work at open and on a tab switch cut back (3.1, 3.4a); the status bar's progress built for
+reading and saving. The number in the file name is the priority; rename to reorder.
 
 ## 1. What this is about
 
@@ -38,7 +39,12 @@ view is in the page. Features that need the whole text in the page are off in th
   definitions index does now: a slice of about 30 ms, then a yield).
 - **Status bar**: while such work runs, the status bar says what (Reading..., Indexing lines..., Colouring...,
   Finding..., Saving...) and how far (percent of the file). Several at once: the oldest first, with "+n". It never
-  blocks and never asks.
+  blocks and never asks. Shown only once the work has run 300 ms, so a small file does not flash in the bar.
+  Built for reading and saving (step 1): "Reading name..." / "Saving name..." for every read and save through the
+  host. The host reads in 4 MB pieces and reports the percent of the bytes read. Once all the bytes are in, the bar
+  drops the percent: what follows (decoding, the answer turned into JSON and taken in by the page) reports no
+  progress. From the disk cache a 150 MB file's bytes are in after 96 ms (measured 2026-12-10), so the percent
+  shows only on a slow disk or share. Saving shows no percent yet: the host encodes and writes the file in one go.
 - **What you can do meanwhile**: scroll, type, switch tabs, close the tab. Work for a tab that is closed is
   cancelled. Work whose result an edit makes stale (colouring, find all after the edit point) starts again from
   the edit.
@@ -68,6 +74,13 @@ view is in the page. Features that need the whole text in the page are off in th
   tab switches 0 to 66 ms. Of what remains at open, the page taking in the 25 MB message is 150 to 208 ms (the
   host's read alone, without any page work), which only the window of lines (3.4) removes; the rest [not yet
   broken down].
+
+  Found while building the status bar (2026-12-10): a file of about 300 MB crashed LexPen. The host read it, but
+  turning the answer into JSON failed (System.Text.Json refuses a string value that large) outside the request's
+  error handling. Fixed: that failure is now the request's error ("name is too large to open: ..."), and LexPen
+  keeps running. Opening such a file is step 2. Not fixed: after LexPen saves the 25 MB file, the file watcher
+  still reports it as changed and the page reads the whole file again; the mark for LexPen's own write (ownWrites)
+  does not hold for it [cause not yet checked].
 - **Test of the rule**: a keystroke typed while the operation runs is shown within a short time; [not yet
   chosen] the limit (to be set from the measurements, not guessed).
 

@@ -592,7 +592,7 @@ sealed class MainForm : Form
                 "gitState" => await Task.Run(() => GitState(msg["path"]!.GetValue<string>())),
                 "folderList" => await Task.Run(() => FolderList(msg)),
                 "format" => await Task.Run(() => Format(msg)),
-                "read" => await ReadFile(msg["path"]!.GetValue<string>(), msg["ask"]?.GetValue<bool>() == true),
+                "read" => await ReadFile(msg["path"]!.GetValue<string>(), msg["ask"]?.GetValue<bool>() == true, msg["id"]!.GetValue<int>()),
                 "write" => await WriteFile(msg),
                 // Hex (docs/plans/executed/PLAN-hex-view.md): a file's bytes read and written whole, as base64; a text tab's
                 // text as it would be saved (encoded as a save does), and bytes changed in Hex read back as its text.
@@ -611,8 +611,18 @@ sealed class MainForm : Form
         catch (Exception ex) { reply["error"] = ex.Message; }
         if (IsDisposed) return;
         string answer;
-        if (op is not null && LargeAnswers.Contains(op)) answer = await Task.Run(() => reply.ToJsonString());
-        else using (StallLog.Doing($"the answer to {op} for {Text}")) answer = reply.ToJsonString();
+        // An answer too large for JSON (a string value of about 300 MB and up, a file of that size): an error in the
+        // page, not a crash (docs/plans/51-PLAN-large-files.md).
+        try
+        {
+            if (op is not null && LargeAnswers.Contains(op)) answer = await Task.Run(() => reply.ToJsonString());
+            else using (StallLog.Doing($"the answer to {op} for {Text}")) answer = reply.ToJsonString();
+        }
+        catch (ArgumentException ex)
+        {
+            answer = new JsonObject { ["id"] = reply["id"]!.GetValue<int>(),
+                ["error"] = op == "read" ? $"{Path.GetFileName(msg["path"]?.GetValue<string>())} is too large to open: {ex.Message}" : ex.Message }.ToJsonString();
+        }
         if (IsDisposed) return;
         using (StallLog.Doing($"the answer to {op} for {Text}")) web.CoreWebView2.PostWebMessageAsJson(answer);
 
@@ -1730,14 +1740,23 @@ sealed class MainForm : Form
     }
 
     // The tree lists every file, so refuse what cannot be shown as text.
-    static (string Text, string Encoding) ReadText(string path)
+    // `progress`: the percent read, each time it grows, for a file of more than one piece.
+    static (string Text, string Encoding) ReadText(string path, IProgress<int>? progress = null)
     {
         // Shared: a file another program has open for writing (a log) can be read all the same.
         byte[] bytes;
         using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
             bytes = new byte[file.Length];
-            file.ReadExactly(bytes);
+            const int Piece = 4 << 20;
+            for (int at = 0, last = 0; at < bytes.Length; )
+            {
+                var n = Math.Min(Piece, bytes.Length - at);
+                file.ReadExactly(bytes, at, n);
+                at += n;
+                var percent = (int)(at * 100L / bytes.Length);
+                if (progress is not null && bytes.Length > Piece && percent > last) progress.Report(last = percent);
+            }
         }
         // A zero byte means binary, except in UTF-16 text, which starts with a byte order mark.
         var utf16 = bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..];
@@ -1854,7 +1873,8 @@ sealed class MainForm : Form
     // name. A text file named as such a kind (x.pdf): notKind, that kind, and never that kind's language. `ask`: a
     // text file larger than the setting openMaxSize is not read, { tooLarge: its size, limit } instead, so the page
     // asks first and reads it again without `ask`.
-    async Task<JsonNode?> ReadFile(string path, bool ask = false)
+    // `id`: the request's; while a large file is read, the page hears how far (the event readProgress, the status bar).
+    async Task<JsonNode?> ReadFile(string path, bool ask = false, int id = 0)
     {
         var languages = app.Languages;
         var kind = await Task.Run(() => LanguagePacks.KindOf(languages, path, Head(path)));
@@ -1865,9 +1885,11 @@ sealed class MainForm : Form
         var limit = app.OpenMaxSize;
         if (ask && limit > 0 && new FileInfo(path).Length is var size && size > limit)
             return new JsonObject { ["tooLarge"] = size, ["limit"] = limit };
+        // Progress<T> was made here, on the UI thread: its reports come back to it, where Post may run.
+        var progress = new Progress<int>(percent => Post(new JsonObject { ["event"] = "readProgress", ["id"] = id, ["percent"] = percent }));
         var (text, encoding, readOnly) = await Task.Run(() =>
         {
-            var (t, e) = ReadText(path);
+            var (t, e) = ReadText(path, progress);
             return (t, e, (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0);
         });
         var language = app.FileLanguage(path);
