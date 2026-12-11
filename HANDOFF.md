@@ -1,5 +1,28 @@
 # LexPen - handoff (sessions of 2026-10-16 and 2026-10-19)
 
+## Resume here (session "LexPen", 2026-12-11)
+
+Resume this conversation with `claude --resume` (session name "LexPen"); this section is enough without it.
+
+**Branch `plan-51`**, nothing pushed, the working tree clean except the untracked files that were there before
+(docs/examples, web/, plans 08/19/39/40). Latest: plan 51 step 2 built (2026-12-11): a text file larger than the
+environment variable LEXPEN_LARGE_MB (unset: off) opens read-only in large-file mode, the host's line index
+(LargeText.cs) and windows of lines in the editor (web/largefile.js). What it does, what is off, the measurements:
+docs/plans/51-PLAN-large-files.md 3.11 step 2. Earlier commits of the branch: step 1 (status bar Reading/Saving, no
+re-read after LexPen's own save, less whole-text work at open and on a tab switch), plans 60 and 61 written.
+
+**Next, in this order (agreed):**
+1. Plan 51 step 3: host piece table, edits from the page, undo / redo. Step 4 then builds on largefile.js (it already
+   has the window, the strip and Go to line; left: placeholder lines while a window loads, swapping only the lines
+   that change, edits, selections beyond the window).
+2. Plan 60 has open questions waiting for your answers (background LexPen from logon and its memory; more files
+   next to the exe; a picture of the last window at a cold start). Not started.
+3. Plan 61 (CSV view sort/filter): no open questions; not started.
+
+**Measuring:** tools/measure/README.md (a Release build in a work folder of its own, port 9334, Playwright). The
+test data is the capture log `D:\captures\bankcapturelogprod\20261208-1309.json` (25 MB, 3094 lines up to 168,889
+characters). Large-file mode: start the test copy with LEXPEN_LARGE_MB set; tools/measure/large.py and largeedge.py.
+
 ## 0. Current state (2026-10-19)
 
 **Repository**

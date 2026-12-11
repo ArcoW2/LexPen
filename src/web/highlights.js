@@ -613,8 +613,8 @@ function tellHighlightsWindow() {
       const doc = pane.active?.doc, at = { pane: pane.index, active: pane.index === state.activePane };
       if (!doc) { host('highlightsShown', { ...at, none: true }).catch(() => {}); continue; }
       if (doc.pdf) { host('highlightsShown', { ...at, path: doc.path, name: docName(doc), list: pdfHlPaneList(doc) }).catch(() => {}); continue; }
-      const text = docText(doc);
-      const list = hlsOf(doc).list.map(h => {
+      const hls = hlsOf(doc).list, text = hls.length ? docText(doc) : '';   // the whole text only when there is something to place
+      const list = hls.map(h => {
         const r = hlRange(doc, h);
         return { id: h.id, line: r ? r.from[0] : null, text: h.text ?? '', note: h.note ?? '', state: h.state ?? '', was: h.was ?? null,
           from: r ? hlOffset(text, r.from) : null, to: r ? hlOffset(text, r.to) : null };

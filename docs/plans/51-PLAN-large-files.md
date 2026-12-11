@@ -1,7 +1,9 @@
 # Plan: large-file mode, a file of any size opened and edited without blocking
 
 Status: draft 2026-12-08, revised 2026-12-09 (three times); in progress on the branch `plan-51`: step 1 measured
-(3.1). The number in the file name is the priority; rename to reorder.
+and the whole-text work at open and on a tab switch cut back (3.1, 3.4a); the status bar's progress built for
+reading and saving. Step 2 built 2026-12-11 (3.11): a large file scrolls read-only in a window of lines, behind the
+switch LEXPEN_LARGE_MB. The number in the file name is the priority; rename to reorder.
 
 ## 1. What this is about
 
@@ -38,7 +40,12 @@ view is in the page. Features that need the whole text in the page are off in th
   definitions index does now: a slice of about 30 ms, then a yield).
 - **Status bar**: while such work runs, the status bar says what (Reading..., Indexing lines..., Colouring...,
   Finding..., Saving...) and how far (percent of the file). Several at once: the oldest first, with "+n". It never
-  blocks and never asks.
+  blocks and never asks. Shown only once the work has run 300 ms, so a small file does not flash in the bar.
+  Built for reading and saving (step 1): "Reading name..." / "Saving name..." for every read and save through the
+  host. The host reads in 4 MB pieces and reports the percent of the bytes read. Once all the bytes are in, the bar
+  drops the percent: what follows (decoding, the answer turned into JSON and taken in by the page) reports no
+  progress. From the disk cache a 150 MB file's bytes are in after 96 ms (measured 2026-12-10), so the percent
+  shows only on a slow disk or share. Saving shows no percent yet: the host encodes and writes the file in one go.
 - **What you can do meanwhile**: scroll, type, switch tabs, close the tab. Work for a tab that is closed is
   cancelled. Work whose result an edit makes stale (colouring, find all after the edit point) starts again from
   the edit.
@@ -57,6 +64,28 @@ view is in the page. Features that need the whole text in the page are off in th
   CodeMirror laying out the lines in view on every switch to the tab. Long lines make the second about three
   times (wrapped) to six times (unwrapped) worse than short ones at the same size, so very long lines are a cause
   of their own, not only the size: 3.4a.
+
+  After the window across long lines (3.4a), measured 2026-12-10 the same way (the capture log, wrap on): opening
+  it still blocked 632 ms in one piece, and every tab switch, to it or away from it, 150 to 170 ms. The open:
+  readEol counting line ends character by character (96 ms); showActive setting the editor's options one by one,
+  each followed by a layout of the view (the style worked out again 34 times, about 130 ms); the change markers
+  diffing the whole text against itself while it was unchanged; the highlights window reading the whole text with
+  no highlights in it. Fixed: line ends counted with indexOf, the editor's set-up in one CodeMirror operation, no
+  diff and no text read when there is nothing to find. Now, over three runs: open 273 to 332 ms longest block,
+  tab switches 0 to 66 ms. Of what remains at open, the page taking in the 25 MB message is 150 to 208 ms (the
+  host's read alone, without any page work), which only the window of lines (3.4) removes; the rest [not yet
+  broken down].
+
+  Found while building the status bar (2026-12-10): a file of about 300 MB crashed LexPen. The host read it, but
+  turning the answer into JSON failed (System.Text.Json refuses a string value that large) outside the request's
+  error handling. Fixed: that failure is now the request's error ("name is too large to open: ..."), and LexPen
+  keeps running. Opening such a file is step 2. Also fixed: after LexPen saved an open file, the watcher for open
+  files reported it as changed (it never checked for LexPen's own writes) and the page read the whole file again.
+  Now the host drops a change event while its own save writes the file, and after it while the file holds exactly
+  the bytes that save wrote (same length, same SHA-256). Not by time (another program's write just after a save
+  must count) and not by the last-write time, which after File.Replace reads back as the previous save's for a
+  moment. Measured on the 25 MB file, five runs: no read after three saves; an append by another program after a
+  save read once and shown.
 - **Test of the rule**: a keystroke typed while the operation runs is shown within a short time; [not yet
   chosen] the limit (to be set from the measurements, not guessed).
 
@@ -116,14 +145,17 @@ than a limit is shown in pieces too, in every tab, normal mode and large-file mo
 
 - **How**: the parts of the line outside the window are hidden with CodeMirror's collapsed marks (markText with
   collapsed); the text itself stays as it is, so editing, find, selections, copy, undo and save see the whole
-  line. In the page only the window of the line is laid out. Each hidden part shows as a small sign at its place
-  ("... 12,345 characters"); a click on it moves the window there.
-- **The window moves with you**: around the cursor; Home, End, Ctrl+Left / Right, a find match or a search result
-  far along the line, a click on a sign, a horizontal scroll past the window's edge: the window moves first, then
-  the cursor goes there. Typing in the window grows or shrinks it; the marks are placed again after the change.
-- **Wrap**: on, the window wraps as any line; off, the horizontal scroll bar covers the window.
-- **The limit and the window's size**: set by LexPen from measurements, not a setting: [not yet measured] (as
-  long a window as lays out within the limit of 3.1).
+  line. In the page only the window of the line is laid out. Nothing shows that a part is hidden: each hidden part
+  is replaced by an empty space of the size its text would take (wrapped: its rows; not wrapped: its width), so the
+  line keeps its size, the scroll bars stay right and columns line up with the other lines.
+- **The window moves with you**, before an empty part comes into view: scrolling (down through a wrapped line, or
+  sideways), the cursor (Home, End, PgDn, Ctrl+Left / Right), a find match or a search result far along the line.
+  Scrolled, what is on screen stays where it was. Typing in the window grows or shrinks it; the marks are placed
+  again after the change.
+- **Wrap**: on, the window is two screens of rows; off, four widths of the view.
+- **The limit**: a line a quarter longer than the window, and at least 1000 characters (set by LexPen, not a
+  setting). Measured with the 25 MB capture log: a switch to its tab 161-375 ms wrapped (was 1386-1680), 317-512 ms
+  not wrapped (was 2671-3094); no empty part in view in 60 scroll steps either way.
 - **Colouring** of such a line: as today (CodeMirror's maxHighlightLength, 10,000 characters, PLAN-long-lines.md),
   until 3.5 colours it in full.
 - **Large-file mode**: the same for the lines of the window of lines (3.4); there a line can be longer than the
@@ -220,6 +252,26 @@ Each item is a candidate for a later step; the order is your call.
    the window across very long lines (3.4a), the bracket analysis and other whole-text work at open off the main
    thread; the status bar's progress for background work.
 2. Host: line index and windowed reading (scrolling a huge file, read-only for the moment, behind a switch).
+   **Built 2026-12-11.** The switch: the environment variable LEXPEN_LARGE_MB, the size in MB above which a text
+   file opens in large-file mode (unset: never); the read answers { large } and asks nothing. The host
+   (LargeText.cs): the encoding from the start of the file (byte order mark, else UTF-8 when its first 1 MB is valid
+   UTF-8, else ANSI); the line index in the background, a checkpoint every 1000 lines, its percent in the status bar
+   ("Indexing lines of name..."); a window of lines read from the checkpoint before it, decoded on its own, at most
+   3000 lines and 2 MB (a window ends after its last whole line; one line over 2 MB is cut, with a toast). The file is
+   opened per read, not kept open for the tab (the open file of 3.3 comes with the piece table, step 3). The page
+   (largefile.js) already does part of step 4: the tab's CodeMirror Doc holds the window, read-only, with the file's
+   line numbers (firstLineNumber); scrolling within a quarter of the window (at most 500 lines) of its edge reads the
+   window around the view and swaps it in, the view on the same line; the overview strip is the scroll bar of the
+   whole file (drag, click); Ctrl+Home / Ctrl+End and Go to line go through the file. Off for such a tab, for now: the
+   preview, Hex, the outline, bookmarks, highlights, git markers, changes on disk (3.8), find beyond the window.
+   Until the index is done, Ctrl+End goes to the last line counted so far, not yet to the end (3.3).
+   Measured 2026-12-11 (Release, the test copy over the debug port, a 10 ms heartbeat; tools/measure/large.py and
+   largeedge.py): a generated 285 MB log of 3,000,000 short lines opens in 192 ms to the first window, the longest
+   block 133 ms, and its index was done by the next check (the file in the disk cache); every window checked line by
+   line against its numbers. The 25 MB capture log (very long lines): open without a block over 60 ms; a window swap
+   blocks 80 to 148 ms (with 16 MB windows it was 313 to 432 ms, hence the 2 MB limit). What is left of that block
+   is CodeMirror taking in the new window whole (setValue) and the long-line marks placed again; swapping only the
+   lines that change is for step 4.
 3. Host: piece table, edits from the page, undo / redo.
 4. Page: the window, the separate scroll bar, edits sent, selections beyond the window, copy.
 5. Colouring in a worker with kept states.

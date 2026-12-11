@@ -503,6 +503,7 @@ function hexFindNext(tab, back) {
 async function hexSet(tab, on, mode) {
   if (!tab) return;
   if (!on && tab.doc.binary) return toast(`${docName(tab.doc)} is not text: it is shown as its bytes only.`, true);
+  if (on && tab.doc.large) return toast(`${docName(tab.doc)} is a large file: Hex is not available for it yet.`, true);
   const pane = paneOf(tab);
   tab.hex = on;
   tab.hexChosen = on;   // chosen: it stays when the tab takes another file (app.js); not chosen, only a binary file is in Hex

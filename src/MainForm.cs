@@ -124,6 +124,14 @@ sealed class MainForm : Form
     readonly HashSet<string> freshFiles = new(StringComparer.OrdinalIgnoreCase);
     // Our own saves are not news for the tree highlight.
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> ownWrites = new(StringComparer.OrdinalIgnoreCase);
+    // An open file as our own save left it (its length and the hash of its bytes): a change event while it still
+    // holds those bytes is that save's, not news for the page, which would read the whole file again
+    // (docs/plans/51-PLAN-large-files.md 3.1). By content, not by time: another program's write just after a save
+    // still counts. Not by the last-write time either: after File.Replace it reads back as the previous save's for a
+    // moment (measured 2026-12-11).
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, byte[] Hash)> ownSaves = new(StringComparer.OrdinalIgnoreCase);
+    // Files our save is writing now: their events are that save's (a large file takes longer than ChangeQuiet).
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> saving = new(StringComparer.OrdinalIgnoreCase);
 
     public MainForm(AppHost app, int id, Start start)
     {
@@ -216,8 +224,34 @@ sealed class MainForm : Form
     {
         if (!watchedFiles.Contains(path)) return;
         var kind = File.Exists(path) ? "changed" : "removed";
+        // Our save replaces the file (File.Replace: the old one moved away, the new one put in its place), so while it
+        // runs the file is briefly not there: not removed.
+        if (saving.ContainsKey(path)) return;
+        if (kind == "changed" && IsOwnSave(path)) return;
         lock (changes) changedFiles[path] = kind;
         NotifyChange();
+    }
+
+    // On the watcher's thread: the file holds the bytes of our last save. Hashed only when the length is the same.
+    bool IsOwnSave(string path)
+    {
+        if (!ownSaves.TryGetValue(path, out var own)) return false;
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return file.Length == own.Length && System.Security.Cryptography.SHA256.HashData(file).AsSpan().SequenceEqual(own.Hash);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    // After our save of `bytes` to `path` (off the UI thread): what it wrote kept, and the events of the write itself,
+    // which came in while it was written, dropped: a change, and a removal (the moment File.Replace had moved the old
+    // file away; the file is there again).
+    void NoteOwnSave(string path, byte[] bytes)
+    {
+        ownSaves[path] = (bytes.LongLength, System.Security.Cryptography.SHA256.HashData(bytes));
+        lock (changes) changedFiles.Remove(path);
     }
 
     bool IsOwnWrite(string path) =>
@@ -592,7 +626,10 @@ sealed class MainForm : Form
                 "gitState" => await Task.Run(() => GitState(msg["path"]!.GetValue<string>())),
                 "folderList" => await Task.Run(() => FolderList(msg)),
                 "format" => await Task.Run(() => Format(msg)),
-                "read" => await ReadFile(msg["path"]!.GetValue<string>(), msg["ask"]?.GetValue<bool>() == true),
+                "largeOpen" => await LargeOpen(msg["path"]!.GetValue<string>()),
+                "largeLines" => await LargeLines(msg),
+                "largeClose" => LargeClose(msg["large"]!.GetValue<int>()),
+                "read" => await ReadFile(msg["path"]!.GetValue<string>(), msg["ask"]?.GetValue<bool>() == true, msg["id"]!.GetValue<int>()),
                 "write" => await WriteFile(msg),
                 // Hex (docs/plans/executed/PLAN-hex-view.md): a file's bytes read and written whole, as base64; a text tab's
                 // text as it would be saved (encoded as a save does), and bytes changed in Hex read back as its text.
@@ -611,8 +648,18 @@ sealed class MainForm : Form
         catch (Exception ex) { reply["error"] = ex.Message; }
         if (IsDisposed) return;
         string answer;
-        if (op is not null && LargeAnswers.Contains(op)) answer = await Task.Run(() => reply.ToJsonString());
-        else using (StallLog.Doing($"the answer to {op} for {Text}")) answer = reply.ToJsonString();
+        // An answer too large for JSON (a string value of about 300 MB and up, a file of that size): an error in the
+        // page, not a crash (docs/plans/51-PLAN-large-files.md).
+        try
+        {
+            if (op is not null && LargeAnswers.Contains(op)) answer = await Task.Run(() => reply.ToJsonString());
+            else using (StallLog.Doing($"the answer to {op} for {Text}")) answer = reply.ToJsonString();
+        }
+        catch (ArgumentException ex)
+        {
+            answer = new JsonObject { ["id"] = reply["id"]!.GetValue<int>(),
+                ["error"] = op == "read" ? $"{Path.GetFileName(msg["path"]?.GetValue<string>())} is too large to open: {ex.Message}" : ex.Message }.ToJsonString();
+        }
         if (IsDisposed) return;
         using (StallLog.Doing($"the answer to {op} for {Text}")) web.CoreWebView2.PostWebMessageAsJson(answer);
 
@@ -625,6 +672,46 @@ sealed class MainForm : Form
     }
 
     readonly Dictionary<int, CancellationTokenSource> folderChecks = [];
+
+    // Large files open in this window (docs/plans/51-PLAN-large-files.md, step 2), by the id the page knows them by.
+    readonly Dictionary<int, LargeText> largeFiles = [];
+    int lastLargeId;
+
+    /// <summary>The switch for large-file mode while it is being built: the environment variable LEXPEN_LARGE_MB, the
+    /// size in MB above which a text file opens in it; unset (or not a number): never.</summary>
+    static readonly long LargeFrom = double.TryParse(Environment.GetEnvironmentVariable("LEXPEN_LARGE_MB"),
+        System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mb) && mb >= 0
+        ? (long)(mb * 1024 * 1024) : long.MaxValue;
+
+    // A large file opened: its line index built in the background, the page told how far (the event largeIndex).
+    async Task<JsonNode?> LargeOpen(string path)
+    {
+        var large = await Task.Run(() => LargeText.Open(path));
+        var id = ++lastLargeId;
+        largeFiles[id] = large;
+        // Progress<T> made here, on the UI thread: its reports come back to it, where Post may run.
+        var progress = new Progress<int>(percent => Post(new JsonObject
+            { ["event"] = "largeIndex", ["id"] = id, ["percent"] = percent, ["lines"] = large.Lines }));
+        _ = large.Index(progress).ContinueWith(t =>
+        {
+            if (!IsDisposed) Post(new JsonObject { ["event"] = "largeIndex", ["id"] = id, ["percent"] = 100, ["lines"] = large.Lines,
+                ["done"] = true, ["error"] = t.IsFaulted ? t.Exception!.GetBaseException().Message : null });
+        }, CancellationToken.None, TaskContinuationOptions.NotOnCanceled, TaskScheduler.FromCurrentSynchronizationContext());
+        return new JsonObject { ["id"] = id, ["encoding"] = large.Encoding, ["size"] = large.Size, ["lines"] = large.Lines };
+    }
+
+    async Task<JsonNode?> LargeLines(JsonNode msg)
+    {
+        var large = largeFiles[msg["large"]!.GetValue<int>()];
+        var (text, first, count, cut, more) = await Task.Run(() => large.ReadLines(msg["first"]!.GetValue<long>(), msg["count"]!.GetValue<int>()));
+        return new JsonObject { ["text"] = text, ["first"] = first, ["count"] = count, ["cut"] = cut, ["more"] = more, ["lines"] = large.Lines, ["done"] = large.Done };
+    }
+
+    JsonNode? LargeClose(int id)
+    {
+        if (largeFiles.Remove(id, out var large)) large.Dispose();
+        return null;
+    }
 
     // Both trees of a folder compare: the rows as the page draws them.
     static JsonNode FolderList(JsonNode msg)
@@ -1730,14 +1817,23 @@ sealed class MainForm : Form
     }
 
     // The tree lists every file, so refuse what cannot be shown as text.
-    static (string Text, string Encoding) ReadText(string path)
+    // `progress`: the percent read, each time it grows, for a file of more than one piece.
+    static (string Text, string Encoding) ReadText(string path, IProgress<int>? progress = null)
     {
         // Shared: a file another program has open for writing (a log) can be read all the same.
         byte[] bytes;
         using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
             bytes = new byte[file.Length];
-            file.ReadExactly(bytes);
+            const int Piece = 4 << 20;
+            for (int at = 0, last = 0; at < bytes.Length; )
+            {
+                var n = Math.Min(Piece, bytes.Length - at);
+                file.ReadExactly(bytes, at, n);
+                at += n;
+                var percent = (int)(at * 100L / bytes.Length);
+                if (progress is not null && bytes.Length > Piece && percent > last) progress.Report(last = percent);
+            }
         }
         // A zero byte means binary, except in UTF-16 text, which starts with a byte order mark.
         var utf16 = bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..];
@@ -1854,7 +1950,8 @@ sealed class MainForm : Form
     // name. A text file named as such a kind (x.pdf): notKind, that kind, and never that kind's language. `ask`: a
     // text file larger than the setting openMaxSize is not read, { tooLarge: its size, limit } instead, so the page
     // asks first and reads it again without `ask`.
-    async Task<JsonNode?> ReadFile(string path, bool ask = false)
+    // `id`: the request's; while a large file is read, the page hears how far (the event readProgress, the status bar).
+    async Task<JsonNode?> ReadFile(string path, bool ask = false, int id = 0)
     {
         var languages = app.Languages;
         var kind = await Task.Run(() => LanguagePacks.KindOf(languages, path, Head(path)));
@@ -1862,12 +1959,18 @@ sealed class MainForm : Form
         // Neither text nor a kind LexPen knows: its bytes, in Hex (docs/plans/executed/PLAN-hex-view.md; hexRead reads them).
         if (await Task.Run(() => HexFile.IsBinary(path)))
             return new JsonObject { ["binary"] = true, ["readOnly"] = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0 };
+        // Larger than the switch: in large-file mode, read in windows (largeOpen, largeLines), no question.
+        if (new FileInfo(path).Length is var length && length > LargeFrom)
+            return new JsonObject { ["large"] = length, ["readOnly"] = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0,
+                ["language"] = app.FileLanguage(path), ["notKind"] = LanguagePacks.BinaryOfExtension(languages, path) };
         var limit = app.OpenMaxSize;
         if (ask && limit > 0 && new FileInfo(path).Length is var size && size > limit)
             return new JsonObject { ["tooLarge"] = size, ["limit"] = limit };
+        // Progress<T> was made here, on the UI thread: its reports come back to it, where Post may run.
+        var progress = new Progress<int>(percent => Post(new JsonObject { ["event"] = "readProgress", ["id"] = id, ["percent"] = percent }));
         var (text, encoding, readOnly) = await Task.Run(() =>
         {
-            var (t, e) = ReadText(path);
+            var (t, e) = ReadText(path, progress);
             return (t, e, (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0);
         });
         var language = app.FileLanguage(path);
@@ -1916,7 +2019,9 @@ sealed class MainForm : Form
             ownWrites[path] = DateTime.UtcNow;
             try
             {
-                await Task.Run(() => ElevatedWriter.Write(path, bytes, backup, keepReadOnly));
+                saving[path] = 0;
+                try { await Task.Run(() => { ElevatedWriter.Write(path, bytes, backup, keepReadOnly); NoteOwnSave(path, bytes); }); }
+                finally { saving.TryRemove(path, out _); }
                 return true;
             }
             catch (UnauthorizedAccessException) when (!app.Elevated.Running || msg["never"]?.GetValue<bool>() == true)
@@ -1926,8 +2031,10 @@ sealed class MainForm : Form
             catch (UnauthorizedAccessException) { }   // a close's helper runs: it writes this one too
         }
         var keep = msg["keep"]?.GetValue<bool>() == true;
-        return await app.Elevated.Write(Handle, path, bytes, backup, keepReadOnly, keep, () => ownWrites[path] = DateTime.UtcNow)
-            ? true : new JsonObject { ["refused"] = "cancelled" };
+        if (!await app.Elevated.Write(Handle, path, bytes, backup, keepReadOnly, keep, () => ownWrites[path] = DateTime.UtcNow))
+            return new JsonObject { ["refused"] = "cancelled" };
+        await Task.Run(() => NoteOwnSave(path, bytes));
+        return true;
     }
 
     // A file's highlights written (off the UI thread), then the other windows told.
@@ -2123,6 +2230,7 @@ sealed class MainForm : Form
             treeWatcher.Dispose();
             foreach (var w in fileWatchers.Values) w.Dispose();
             changeTimer.Dispose();
+            foreach (var large in largeFiles.Values) large.Dispose();
         }
         base.Dispose(disposing);
     }

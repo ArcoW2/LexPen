@@ -253,7 +253,7 @@ body[data-orient=h] .mm-orient::before { content: "Above each other"; }
 .mm-status button { border: 0; border-radius: 3px; font-size: inherit; }
 .mm-st-fill { flex: 1; display: block !important; }
 .mm-st-chord { color: var(--accent); font-weight: 600; }
-.mm-st-defs { color: var(--fg-dim); }   /* the folder being read for definitions (definitions.js) */
+.mm-st-defs, .mm-st-work { color: var(--fg-dim); }   /* the folder being read for definitions (definitions.js) */
 .mm-st-ins.mm-on { color: var(--accent); font-weight: 600; }
 .mm-st-col { color: var(--accent); font-weight: 600; }
 .mm-st-col[hidden] { display: none; }
@@ -878,9 +878,6 @@ body[data-no-format-bar] .CodeMirror .mm-inner-bar { display: none; }
 .mm-editor-pane .mm-cursor-bold .CodeMirror-linenumber { font-weight: bold; opacity: 1; }   /* the cursor's line, always (gutter.js) */
 /* A line with a highlight (gutter.highlights, gutter.js): the gutter's last pixels in the highlight colour, full height. */
 .mm-editor-pane .CodeMirror-gutter-background.mm-hl-gutter { box-shadow: inset -3px 0 var(--highlight-mark, var(--highlight)); }
-/* A hidden part of a very long line (longlines.js): how many characters; a click shows them. */
-.mm-editor-pane .mm-ll-sign { display: inline-block; white-space: nowrap; color: var(--fg-dim); border: 1px solid var(--border);
-  border-radius: 3px; padding: 0 3px; margin: 0 2px; line-height: normal; cursor: pointer; font-size: 0.9em; }
 /* Move mode (lines.js): an arrow up and an arrow down at the gutter's right of the cursor lines, next to the text. */
 .mm-editor-pane .CodeMirror-gutter-background.mm-line-move::before { content: '\2191\2193'; position: absolute; right: 2px; top: 0; z-index: 5;
   color: var(--accent); font-weight: bold; letter-spacing: -1px; line-height: inherit; }   /* gutter.cursor: as the ruler's cursor column */

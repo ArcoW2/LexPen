@@ -301,7 +301,7 @@ set $url = replaceRegex($url, "/authorisations/([0-9a-fA-F]{3})[0-9a-fA-F-]{26,3
 A backslash in the pattern is written twice in a text: `"\\d+"` is `\d+`.
 
 JSON in a variable: `jsonGet($s, path)`, `jsonRemove($s, path)`, `jsonType($s, path)`, `jsonAppend($s, path, value)`,
-`jsonPrepend($s, path, value)`. A path is keys and list
+`jsonPrepend($s, path, value)`, `jsonGetArrayCount($s, path)`, `jsonPlaceArrayCount($s, path, prefix, suffix)`. A path is keys and list
 numbers between dots, a list counted from 0: `"data.iban"`, `"items.0.amount"`. A key that meets a list goes into
 every record of that list. A `*` is any depth, none included: `"*._links"` is every `_links`, at the top and inside
 anything; `"data.*.iban"` every `iban` in `data`. A text that is not JSON stops the macro with an error.
@@ -378,6 +378,28 @@ set $j = jsonAppend($j, "items", "{\"amount\": 1}")
 The JSON comes back indented by 2 spaces. A number is written as JavaScript writes it: `1.50` becomes `1.5`, and a
 whole number above 9007199254740991 loses its last digits (keep such ids as text in the JSON). A key with a dot in
 its name cannot be reached.
+
+`jsonGetArrayCount($s, path)` gives the number of items of the list at the path; through the records of a list or
+with a `*`, of every list found together. `""` when there is no list.
+
+```
+set $n = jsonGetArrayCount($responseBody, "transactions.booked")
+# 123
+set $fees = jsonGetArrayCount($responseBody, "transactions.booked.transactionFees")
+# the fees of every booked transaction together
+```
+
+`jsonPlaceArrayCount($s, path, prefix, suffix)` puts the number of items of the list at the path right before it, as
+the key prefix + the list's key + suffix (a number). Through the records of a list or with a `*`: before every list
+found, each in its own object. A count already there gets the new number and moves. No list there gives the text as
+it was.
+
+```
+set $j = jsonPlaceArrayCount($j, "transactions.booked", "_", "_count")
+# "_booked_count": 123 right before "booked"
+set $j = jsonPlaceArrayCount($j, "*.transactionFees", "_", "_count")
+# "_transactionFees_count" before every transactionFees, wherever it is
+```
 
 ## Actions
 

@@ -59,6 +59,8 @@ function call(op, args, send) {
 }
 function host(op, args) {
   const result = call(op, args, msg => chrome.webview.postMessage(msg));
+  const what = WORK_LABELS[op];
+  if (what && args?.path) workWhile(lastId, `${what} ${nameOf(args.path)}...`, result);
   // Not busy while the user is looking at a native dialog, nor for writes in the background.
   return /^(pick|confirm|close|draft|docText|session)/.test(op) ? result : track(result);
 }
@@ -67,6 +69,33 @@ const hostFiles = (files, op = 'droppedFiles', args = {}) =>
   track(call(op, args, msg => chrome.webview.postMessageWithAdditionalObjects(msg, files)));
 
 const events = {};   // host -> page, by name; filled further down
+
+// ---------- Work in the background, in the status bar (docs/plans/51-PLAN-large-files.md) ----------
+// A file read or saved through the host: what and how far, the oldest first, "+n" for the others. Shown only once it
+// has run WORK_SHOW_MS, so a small file's read does not flash in the bar.
+const WORK_LABELS = { read: 'Reading', hexRead: 'Reading', write: 'Saving', hexWrite: 'Saving', writePdf: 'Saving' };
+const WORK_SHOW_MS = 300;
+const works = new Map();   // request id -> { label, percent, shown }
+function workWhile(id, label, promise) {
+  const work = { label, percent: null, shown: false };
+  works.set(id, work);
+  const timer = setTimeout(() => { work.shown = true; showWork(); }, WORK_SHOW_MS);
+  const end = () => { clearTimeout(timer); works.delete(id); showWork(); };
+  promise.then(end, end);
+}
+function showWork() {
+  const el = document.querySelector('.mm-st-work'), shown = [...works.values()].filter(w => w.shown);
+  el.hidden = !shown.length;
+  if (!shown.length) return;
+  const w = shown[0];
+  // At 100% the bytes are in and the text is being decoded and sent: no percent for that part.
+  el.textContent = w.label + (w.percent !== null && w.percent < 100 ? ` ${w.percent}%` : '') + (shown.length > 1 ? ` +${shown.length - 1}` : '');
+}
+// The host's read of a large file, piece by piece (MainForm.ReadFile).
+events.readProgress = m => {
+  const work = works.get(m.id);
+  if (work) { work.percent = m.percent; if (work.shown) showWork(); }
+};
 
 // ---------- Settings (settings.json, see SettingsFile.cs) ----------
 // Every window holds the merged set (the defaults with your settings.json on top). A change goes to the host,
@@ -433,13 +462,15 @@ const EOL_NAMES = { '\r\n': 'CRLF', '\n': 'LF', '\r': 'CR' };
 const newFileEol = () => EOLS[setting('newFileEol')] ?? '\r\n';
 
 // The line end of a read text: the kind most lines end with; without a line break, a new file's (the setting).
+// Counted with indexOf, so the search runs natively and only line ends cost a step: a character-by-character loop
+// took about 95 ms on a 25 MB file at open (docs/plans/51-PLAN-large-files.md 3.1).
 function readEol(doc, text) {
   let crlf = 0, lf = 0, cr = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 13) { if (text.charCodeAt(i + 1) === 10) { crlf++; i++; } else cr++; }
-    else if (c === 10) lf++;
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) {
+    if (i > 0 && text.charCodeAt(i - 1) === 13) crlf++; else lf++;
   }
+  for (let i = text.indexOf('\r'); i >= 0; i = text.indexOf('\r', i + 1)) cr++;
+  cr -= crlf;
   const kinds = [['\r\n', crlf], ['\n', lf], ['\r', cr]].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   doc.eol = doc.savedEol = kinds.length ? kinds[0][0] : newFileEol();
   doc.mixed = doc.savedMixed = kinds.length > 1;
@@ -524,6 +555,7 @@ async function loadDoc(path) {
   // Not text, a kind a pack knows by its first bytes, whatever the file's name (docs/plans/executed/PLAN-non-text-files.md).
   if (got.kind) return loadKindDoc(path, got.kind);
   if (got.binary) return loadBinaryDoc(path, got.readOnly);
+  if (got.large) return loadLargeDoc(path, got);   // read in windows of lines (largefile.js)
   const { text, encoding, readOnly, language, ranges, notKind } = got;
   const found = findDoc(path), doc = found ?? makeDoc({ path, text, encoding });
   // Named as such a kind (x.pdf) but text: opened as text, said so (its language is found by its text, never that kind).
@@ -568,6 +600,7 @@ async function loadBinaryDoc(path, readOnly) {
 // The document is no longer shown in this window.
 function dropDoc(doc, release = true) {
   docs.delete(doc);
+  if (doc.large) largeDrop(doc);   // largefile.js
   if (doc.marks) saveBookmarks(doc);
   dropPlaces(doc);   // places.js
   clearTimeout(doc.pushTimer);
@@ -583,7 +616,7 @@ function makeTab(doc, mode) {
   article.className = 'mm-preview';
   const tab = {
     id: ++lastTabId, doc, article,
-    mode: doc.pdf ? 'preview' : mode ?? openMode(doc),   // a PDF is only its preview, whatever a session kept
+    mode: doc.pdf ? 'preview' : doc.large ? 'edit' : mode ?? openMode(doc),   // a PDF is only its preview, a large file only the editor, whatever a session kept
     stale: true,         // the preview does not match the text
     cmDoc: null,         // linked CodeMirror Doc, see tabDoc
     previewTop: 0,
@@ -608,7 +641,7 @@ const activeTab = () => panes[state.activePane].active;
 const twoPanes = () => panes[1].tabs.length > 0;
 const bothShown = () => twoPanes() && state.hidden === null;   // two panes, neither hidden
 // Every tab of a file in this window edits it (the split, plan 13), unless set read-only; another window: the lock.
-const editable = tab => tab.doc.lock && !tab.readOnly && (!tab.doc.diskReadOnly || tab.doc.diskReadOnlyOff);
+const editable = tab => tab.doc.lock && !tab.readOnly && !tab.doc.large && (!tab.doc.diskReadOnly || tab.doc.diskReadOnlyOff);   // a large file: read-only for now (largefile.js)
 // Read-only as the tab menu and the action show it: set by the user, or the file's mark not turned off.
 const readOnlyShown = tab => !!tab.readOnly || (tab.doc.diskReadOnly && !tab.doc.diskReadOnlyOff);
 
@@ -946,6 +979,7 @@ async function ensureEditor(pane) {
 }
 
 function onDocChange(doc) {
+  if (doc.large?.swapping) return;   // another window of a large file's lines put in, not an edit (largefile.js)
   if (typeof highlightsEdited === 'function') highlightsEdited(doc);   // highlights.js: written again a second later
   const clean = doc.cmDoc.isClean(doc.savedGeneration);
   const before = changed(doc);
@@ -957,7 +991,8 @@ function onDocChange(doc) {
   for (const tab of tabsOf(doc)) {
     tab.stale = true;
     tab.lines = null;
-    if (paneOf(tab).active === tab && tab.mode === 'split') scheduleRender(tab);
+    // Preview only too: a change made without the editor on screen (a sort, a macro) shows at once.
+    if (paneOf(tab).active === tab && tab.mode !== 'edit') scheduleRender(tab);
   }
   doc.version++;
   if (doc.hexData) hexDocChanged(doc);   // a tab of it in Hex shows the new bytes (hexview.js)
@@ -1446,7 +1481,7 @@ async function showActive(pane) {
     updateBar(pane);
   } else {
     pane.el.dataset.mode = tab.mode;
-    if (typeof loadHighlights === 'function') { loadHighlights(tab.doc); tellHighlightsWindow(); }   // highlights.js
+    if (typeof loadHighlights === 'function' && !tab.doc.large) { loadHighlights(tab.doc); tellHighlightsWindow(); }   // highlights.js
     const swapped = pane.previewEl.firstChild !== tab.article;
     if (swapped) pane.previewEl.replaceChildren(tab.article);
     if (tab.mode !== 'edit' && tab.stale) render(tab);   // builds the content before the first await
@@ -1456,22 +1491,32 @@ async function showActive(pane) {
       await track(ensureEditor(pane));
       if (pane.active !== tab) return;
       const doc = tabDoc(tab);
-      llPrepare(pane.cm, doc);   // its very long lines in windows before it is drawn (longlines.js)
-      if (pane.cm.getDoc() !== doc) pane.cm.swapDoc(doc);
-      setupGutter(pane);
-      loadBookmarks(tab.doc).then(() => pane.active === tab && paintBookmarks(pane));
-      loadRulerLines(tab.doc);   // the ruler's tab stops and helper lines (ruler.js)
-      if (tab.doc.gitHead === undefined) loadGitHead(tab.doc).then(() => pane.active === tab && paintGit(pane));
-      const mode = editorMode(tab.doc), modeKey = JSON.stringify(mode);
-      if (pane.modeKey !== modeKey) {   // setting the mode re-colours the whole file, even when it is the same
-        pane.modeKey = modeKey;
-        pane.cm.setOption('mode', mode);
-      }
-      pane.cm.setOption('readOnly', !editable(tab));
-      applyTabStops(pane, tab.doc);   // tab and indent sizes of its language (tabs.js)
-      for (const el of [pane.editorEl, pane.el]) if (tab.doc.language) el.dataset.lang = tab.doc.language; else delete el.dataset.lang;
-      fillCodeBar(pane);
-      pane.cm.refresh();
+      // One operation: the editor lays out the view once at its end, not after each option set below (a 25 MB file:
+      // the style and layout worked out again 34 times, docs/plans/51-PLAN-large-files.md 3.1).
+      pane.cm.operation(() => {
+        llPrepare(pane.cm, doc);   // its very long lines in windows before it is drawn (longlines.js)
+        if (pane.cm.getDoc() !== doc) pane.cm.swapDoc(doc);
+        setupGutter(pane);
+        if (!tab.doc.large) loadBookmarks(tab.doc).then(() => pane.active === tab && paintBookmarks(pane));   // a large file: not yet (by line in the window)
+        pane.cm.setOption('firstLineNumber', tab.doc.large ? tab.doc.large.first + 1 : 1);   // a large file: the window's first line
+        loadRulerLines(tab.doc);   // the ruler's tab stops and helper lines (ruler.js)
+        if (tab.doc.gitHead === undefined) loadGitHead(tab.doc).then(() => pane.active === tab && paintGit(pane));
+        // Setting the mode re-colours the whole file, even when it is the same: only when this doc's own mode changed
+        // (each doc keeps its colouring across tab switches: the patch in vendor/editor.js swapDoc).
+        const mode = editorMode(tab.doc), modeKey = JSON.stringify(mode);
+        if (doc.mmModeKey !== modeKey) {
+          doc.mmModeKey = modeKey;
+          pane.cm.setOption('mode', mode);
+        }
+        pane.cm.setOption('readOnly', !editable(tab));
+        applyTabStops(pane, tab.doc);   // tab and indent sizes of its language (tabs.js)
+        for (const el of [pane.editorEl, pane.el]) if (tab.doc.language) el.dataset.lang = tab.doc.language; else delete el.dataset.lang;
+        fillCodeBar(pane);
+        // Measured again only when the editor's size changed (shown after the preview alone, the window resized): a
+        // refresh estimates every line height again, seconds on a large file (docs/plans/51-PLAN-large-files.md 3.1).
+        const box = pane.cm.getWrapperElement(), size = box.clientWidth + 'x' + box.clientHeight;
+        if (pane.cmSize !== size) { pane.cmSize = size; pane.cm.refresh(); }
+      });
       updateInnerBar(pane);
       refreshFormatBar(pane);
     }
@@ -1932,6 +1977,7 @@ function updateChrome() {
 async function setMode(mode) {
   const pane = panes[state.activePane], tab = pane.active;
   if (!tab || tab.doc.pdf || tab.doc.binary) return;   // a PDF is only its preview, a file of bytes only Hex
+  if (tab.doc.large && mode !== 'edit') return toast(`${docName(tab.doc)} is a large file: it is shown in the editor only.`);
   tab.hex = tab.hexChosen = false;   // a mode chosen: out of Hex (hexview.js)
   if (tab.mode === 'preview') tab.previewTop = pane.previewEl.scrollTop;
   // The preview opens: its cursor starts at the top of the view again (previewcursor.js).
@@ -2044,7 +2090,7 @@ function updateStatus() {
     const head = cm.getCursor('head'), selected = cm.getSelection(), block = blockSize(cm);
     // Past the end of the line (virtual.js), or a block's head (also past a line's end): that column.
     const past = blockOf(cm)?.head ?? virtualOf(cm), line = past ? past.line : head.line;
-    pos = `Ln ${line + 1}, Col ${(past ? past.col : textColumn(cm.getLine(head.line), head.ch, stopsOf(cm))) + 1}`;   // a tab to its stop
+    pos = `Ln ${line + 1 + (doc.large?.first ?? 0)}, Col ${(past ? past.col : textColumn(cm.getLine(head.line), head.ch, stopsOf(cm))) + 1}`;   // a tab to its stop
     const many = cursorStatus(cm);   // several cursors, occurrences (cursors.js)
     if (block) pos += ` (Block ${block})`;
     else if (many) pos += ` (${many})`;
@@ -2437,6 +2483,7 @@ async function diskChange(doc, kind, retry = true) {
     for (const pane of panes) updateBar(pane);
     return refreshTabs();
   }
+  if (doc.large) return;   // a large file: changes on disk are a later step (docs/plans/51-PLAN-large-files.md 3.8)
   if (doc.binary) {   // bytes (hexview.js): read again when nothing is unsaved, else asked as a text file is
     doc.disk = kind === 'removed' ? 'removed' : doc.dirty ? 'changed' : 'ok';
     if (kind !== 'removed' && !doc.dirty) await hexReload(doc).catch(() => {});
@@ -2551,6 +2598,7 @@ events.lock = async ({ path }) => {
   const doc = findDoc(path);
   if (!doc) return;
   doc.lock = true;
+  if (doc.large) return;   // read-only and read in windows: nothing to read again (largefile.js)
   try {
     const { text, encoding, readOnly } = await host('read', { path });
     doc.diskReadOnly = readOnly;
@@ -4674,6 +4722,7 @@ function onPreviewScroll(pane) {
 function onEditorScroll(pane) {
   const tab = pane.active;
   if (!tab) return;
+  if (tab.doc.large) largeScrolled(pane);   // near the window's edge: the next lines (largefile.js)
   markOutline(pane);
   // Split view: the preview follows the editor proportionally (not when goToLine placed both).
   if (pane.placed) pane.placed = false;
@@ -5241,8 +5290,8 @@ events.languages = ({ languages }) => {
   applyLanguages(languages);
   refreshTree(false);   // known file types (knownFile) may have changed
   for (const doc of docs) doc.outline = null;
-  for (const tab of allTabs()) tab.stale = true;
-  for (const pane of panes) pane.modeKey = pane.codeBarKey = pane.gutterKey = null;
+  for (const tab of allTabs()) { tab.stale = true; if (tab.cmDoc) tab.cmDoc.mmModeKey = null; }   // modes set again
+  for (const pane of panes) pane.codeBarKey = pane.gutterKey = null;
   showAll();
   host('settingDefs', { defs: settingDefs() });
 };
