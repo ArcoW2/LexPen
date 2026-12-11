@@ -628,6 +628,9 @@ sealed class MainForm : Form
                 "format" => await Task.Run(() => Format(msg)),
                 "largeOpen" => await LargeOpen(msg["path"]!.GetValue<string>()),
                 "largeLines" => await LargeLines(msg),
+                "largeEdit" => await LargeEdit(msg),
+                "largeUndo" => await LargeUndo(msg, redo: false),
+                "largeRedo" => await LargeUndo(msg, redo: true),
                 "largeClose" => LargeClose(msg["large"]!.GetValue<int>()),
                 "read" => await ReadFile(msg["path"]!.GetValue<string>(), msg["ask"]?.GetValue<bool>() == true, msg["id"]!.GetValue<int>()),
                 "write" => await WriteFile(msg),
@@ -673,8 +676,9 @@ sealed class MainForm : Form
 
     readonly Dictionary<int, CancellationTokenSource> folderChecks = [];
 
-    // Large files open in this window (docs/plans/51-PLAN-large-files.md, step 2), by the id the page knows them by.
-    readonly Dictionary<int, LargeText> largeFiles = [];
+    // Large files open in this window (docs/plans/51-PLAN-large-files.md, steps 2 and 3), by the id the page knows them
+    // by. Every read and edit of one goes through its queue (LargeDoc.Run), in the order the page sent them.
+    readonly Dictionary<int, LargeDoc> largeFiles = [];
     int lastLargeId;
 
     /// <summary>The switch for large-file mode while it is being built: the environment variable LEXPEN_LARGE_MB, the
@@ -688,7 +692,7 @@ sealed class MainForm : Form
     {
         var large = await Task.Run(() => LargeText.Open(path));
         var id = ++lastLargeId;
-        largeFiles[id] = large;
+        largeFiles[id] = new LargeDoc(large);
         // Progress<T> made here, on the UI thread: its reports come back to it, where Post may run.
         var progress = new Progress<int>(percent => Post(new JsonObject
             { ["event"] = "largeIndex", ["id"] = id, ["percent"] = percent, ["lines"] = large.Lines }));
@@ -702,9 +706,47 @@ sealed class MainForm : Form
 
     async Task<JsonNode?> LargeLines(JsonNode msg)
     {
-        var large = largeFiles[msg["large"]!.GetValue<int>()];
-        var (text, first, count, cut, more) = await Task.Run(() => large.ReadLines(msg["first"]!.GetValue<long>(), msg["count"]!.GetValue<int>()));
-        return new JsonObject { ["text"] = text, ["first"] = first, ["count"] = count, ["cut"] = cut, ["more"] = more, ["lines"] = large.Lines, ["done"] = large.Done };
+        var doc = largeFiles[msg["large"]!.GetValue<int>()];
+        long first = msg["first"]!.GetValue<long>();
+        int count = msg["count"]!.GetValue<int>();
+        return await doc.Run(() =>
+        {
+            var (text, at, n, cut, more) = doc.ReadLines(first, count);
+            return new JsonObject { ["text"] = text, ["first"] = at, ["count"] = n, ["cut"] = cut, ["more"] = more, ["lines"] = doc.Lines, ["done"] = doc.File.Done };
+        });
+    }
+
+    // An edit of a large file's text (step 3; the page sends them from step 4): from / to as { line, ch }, the text
+    // with the line ends it is to have in the file, join: one undo step with the edit before. Gives where the new text
+    // ends, the lines and whether the text is changed; { error } when it cannot be done (the index not done yet).
+    async Task<JsonNode?> LargeEdit(JsonNode msg)
+    {
+        var doc = largeFiles[msg["large"]!.GetValue<int>()];
+        long fromLine = msg["from"]!["line"]!.GetValue<long>(), toLine = msg["to"]!["line"]!.GetValue<long>();
+        int fromCh = msg["from"]!["ch"]!.GetValue<int>(), toCh = msg["to"]!["ch"]!.GetValue<int>();
+        var text = msg["text"]!.GetValue<string>();
+        var join = msg["join"]?.GetValue<bool>() == true;
+        return await doc.Run<JsonNode>(() =>
+        {
+            try
+            {
+                var (line, ch) = doc.Edit(fromLine, fromCh, toLine, toCh, text, join);
+                return new JsonObject { ["line"] = line, ["ch"] = ch, ["lines"] = doc.Lines, ["changed"] = doc.Changed };
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentOutOfRangeException)
+            {
+                return new JsonObject { ["error"] = ex.Message };
+            }
+        });
+    }
+
+    // Undo / redo of a large file's text: where the cursor goes, the lines, whether changed; { none } with nothing to do.
+    async Task<JsonNode?> LargeUndo(JsonNode msg, bool redo)
+    {
+        var doc = largeFiles[msg["large"]!.GetValue<int>()];
+        return await doc.Run<JsonNode>(() => (redo ? doc.Redo() : doc.Undo()) is var (line, ch)
+            ? new JsonObject { ["line"] = line, ["ch"] = ch, ["lines"] = doc.Lines, ["changed"] = doc.Changed }
+            : new JsonObject { ["none"] = true });
     }
 
     JsonNode? LargeClose(int id)

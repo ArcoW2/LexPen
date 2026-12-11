@@ -6,8 +6,8 @@ namespace LexPen;
 /// <summary>
 /// A text file too large to be read whole (docs/plans/51-PLAN-large-files.md, step 2): read-only for now. A line index
 /// is built in the background (the byte offset of every <see cref="Every"/>th line start, not of every line), and a
-/// window of lines is read and decoded on request, from the checkpoint before it. The file is opened per read, shared,
-/// so another program can go on writing it.
+/// window of lines is read and decoded on request, from the checkpoint before it. The file is kept open for reading
+/// (one handle, a read at a time), shared, so another program can go on writing it and LexPen can rename it.
 /// </summary>
 sealed class LargeText : IDisposable
 {
@@ -18,6 +18,7 @@ sealed class LargeText : IDisposable
     public const int MaxWindowBytes = 2 << 20;
 
     const int Chunk = 1 << 20;
+    const int SmallChunk = 64 << 10;   // looking for one line start: at most Every lines from a checkpoint
 
     public string Path { get; }
     public string Encoding { get; }
@@ -30,6 +31,7 @@ sealed class LargeText : IDisposable
     readonly List<long> checkpoints;   // the offset of line k * Every
     long linesKnown = 1;               // lines whose start is known (line 0 always)
     readonly CancellationTokenSource cancel = new();
+    readonly FileStream reader;   // the reads of windows and lines (the index has its own)
 
     public bool Done { get; private set; }
     public Task Indexing { get; private set; } = Task.CompletedTask;
@@ -47,6 +49,7 @@ sealed class LargeText : IDisposable
             _ => (0L, 1, false),
         };
         checkpoints = [start];
+        reader = OpenShared(path);
     }
 
     /// <summary>The file, its encoding found from its start: by byte order mark, else UTF-8 when its first
@@ -121,27 +124,31 @@ sealed class LargeText : IDisposable
     /// Lines <paramref name="first"/> (0-based) to <paramref name="first"/> + <paramref name="count"/>, with their line
     /// ends as in the file (the last line of the file has none). Fewer at the end of the file; none past it.
     /// `cut`: one line longer than <see cref="MaxWindowBytes"/>, cut there. `more`: the file goes on after the window.
+    /// <paramref name="maxBytes"/>: the most bytes to read (a window put together from several pieces, LargeDoc).
     /// </summary>
-    public (string Text, long First, int Count, bool Cut, bool More) ReadLines(long first, int count)
+    public (string Text, long First, int Count, bool Cut, bool More) ReadLines(long first, int count, int maxBytes = MaxWindowBytes)
     {
-        long from; long fromLine;
-        lock (gate)
+        lock (reader)
         {
-            var k = (int)Math.Min(first / Every, checkpoints.Count - 1);
-            from = checkpoints[k];
-            fromLine = (long)k * Every;
+            if (StartOf(reader, first) is not long at) return ("", first, 0, false, false);   // past the end
+            var (text, n, cut, more) = ReadLinesAt(reader, at, count, maxBytes);
+            return (text, first, n, cut, more);
         }
-        using var file = OpenShared(Path);
-        // To the start of `first`.
-        var line = fromLine;
-        var at = from;
-        if (line < first)
-            ScanLineStarts(file, from, long.MaxValue, s => { line++; at = s; return line < first; });
-        if (line < first) return ("", first, 0, false, false);   // past the end
+    }
+
+    /// <summary>As <see cref="ReadLines"/>, from a line that starts at byte <paramref name="at"/> (known already: a
+    /// piece of the file in LargeDoc), so no line start is looked for.</summary>
+    public (string Text, int Count, bool Cut, bool More) ReadLinesAt(long at, int count, int maxBytes = MaxWindowBytes)
+    {
+        lock (reader) return ReadLinesAt(reader, at, count, maxBytes);
+    }
+
+    (string, int, bool, bool) ReadLinesAt(FileStream file, long at, int count, int maxBytes)
+    {
         // To the start of the line after the window, or the end of the file, or the limit.
         var end = Size;
         var lines = 0;
-        var limit = at + MaxWindowBytes;
+        var limit = at + maxBytes;
         ScanLineStarts(file, at, limit, s =>
         {
             if (s > limit) return false;   // the scan reads whole chunks: a start past the limit is not taken
@@ -157,7 +164,44 @@ sealed class LargeText : IDisposable
         file.Position = at;
         file.ReadExactly(bytes);
         if (cut) Array.Resize(ref bytes, CharCut(bytes));
-        return (TextFile.DecodePiece(bytes, Encoding), first, lines, cut, more);
+        return (TextFile.DecodePiece(bytes, Encoding), lines, cut, more);
+    }
+
+    // The byte offset where `line` starts (from the checkpoint before it); null past the end.
+    long? StartOf(FileStream file, long line)
+    {
+        long from; long fromLine;
+        lock (gate)
+        {
+            var k = (int)Math.Min(line / Every, checkpoints.Count - 1);
+            from = checkpoints[k];
+            fromLine = (long)k * Every;
+        }
+        var at = from;
+        if (fromLine < line)
+            ScanLineStarts(file, from, long.MaxValue, s => { fromLine++; at = s; return fromLine < line; }, chunk: SmallChunk);
+        return fromLine < line ? null : at;
+    }
+
+    /// <summary>The byte offset where <paramref name="line"/> (0-based) starts; the file's size for the line after the
+    /// last (as if it were there).</summary>
+    public long LineStart(long line)
+    {
+        if (Done && line >= Lines) return Size;
+        lock (reader) return StartOf(reader, line) ?? Size;
+    }
+
+    /// <summary>The bytes from <paramref name="from"/> to <paramref name="to"/>, decoded (whole characters: both on a
+    /// line start or the end of the file).</summary>
+    public string ReadText(long from, long to)
+    {
+        var bytes = new byte[to - from];
+        lock (reader)
+        {
+            reader.Position = from;
+            reader.ReadExactly(bytes);
+        }
+        return TextFile.DecodePiece(bytes, Encoding);
     }
 
     // The bytes up to the end of the last whole character (a cut window).
@@ -182,9 +226,9 @@ sealed class LargeText : IDisposable
     /// or CR LF, as in the editor; a line end at the very end of the file starts an empty last line there.
     /// <paramref name="chunkDone"/>: after each chunk, with the offset scanned to.
     /// </summary>
-    void ScanLineStarts(FileStream file, long from, long limit, Func<long, bool> found, Action<long>? chunkDone = null)
+    void ScanLineStarts(FileStream file, long from, long limit, Func<long, bool> found, Action<long>? chunkDone = null, int chunk = Chunk)
     {
-        var buffer = new byte[Chunk];
+        var buffer = new byte[chunk];
         file.Position = from;
         var pos = from;
         var cr = false;   // the unit before was a CR: its line starts after an LF that may follow
@@ -224,5 +268,9 @@ sealed class LargeText : IDisposable
         if (cr && pos >= Size) found(pos);   // a CR at the very end
     }
 
-    public void Dispose() => cancel.Cancel();
+    public void Dispose()
+    {
+        cancel.Cancel();
+        lock (reader) reader.Dispose();
+    }
 }

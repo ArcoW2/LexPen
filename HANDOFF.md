@@ -4,20 +4,26 @@
 
 Resume this conversation with `claude --resume` (session name "LexPen"); this section is enough without it.
 
-**Branch `plan-51`**, nothing pushed, the working tree clean except the untracked files that were there before
-(docs/examples, web/, plans 08/19/39/40). Latest: plan 51 step 2 built (2026-12-11): a text file larger than the
-environment variable LEXPEN_LARGE_MB (unset: off) opens read-only in large-file mode, the host's line index
-(LargeText.cs) and windows of lines in the editor (web/largefile.js). What it does, what is off, the measurements:
-docs/plans/51-PLAN-large-files.md 3.11 step 2. Earlier commits of the branch: step 1 (status bar Reading/Saving, no
-re-read after LexPen's own save, less whole-text work at open and on a tab switch), plans 60 and 61 written.
+**Branch `plan-51`**, merged into main and pushed up to plan 51 step 2 (merge 3e60d65); step 3 committed on the
+branch after that, not pushed. The working tree clean except the untracked files that were there before
+(docs/examples, web/, plans 08/19/39/40). Latest: plan 51 step 3 built (2026-12-11): the host's piece table, edits,
+undo and redo (LargeDoc.cs; largeEdit, largeUndo, largeRedo), tested against the same edits on the whole text; the
+page does not send edits yet. Details: docs/plans/51-PLAN-large-files.md 3.11 step 3. Also done that day: plan 62
+(macro forms, open questions waiting), the macro functions jsonGetArrayCount / jsonPlaceArrayCount, the preview
+refreshed in preview-only mode, the false "removed on disk" after a save fixed.
 
 **Next, in this order (agreed):**
-1. Plan 51 step 3: host piece table, edits from the page, undo / redo. Step 4 then builds on largefile.js (it already
-   has the window, the strip and Go to line; left: placeholder lines while a window loads, swapping only the lines
-   that change, edits, selections beyond the window).
+1. Plan 51 step 4: the page sends edits (largefile.js has the window, the strip and Go to line; left: edits sent and
+   the window kept in step with the host, undo / redo through the host, read-only until the index is done,
+   placeholder lines while a window loads, swapping only the lines that change, selections beyond the window, copy).
 2. Plan 60 has open questions waiting for your answers (background LexPen from logon and its memory; more files
    next to the exe; a picture of the last window at a cold start). Not started.
 3. Plan 61 (CSV view sort/filter): no open questions; not started.
+
+**Test copy warning:** a test copy (another exe path) is a first instance of its own: it re-registers Explorer's menu
+and the preview handler and serves previews. On 2026-12-11 one left running blocked the installed LexPen until it was
+stopped. Stop a test copy by its process id when done; whether it should skip those registrations under LEXPEN_DATA
+is asked, not decided.
 
 **Measuring:** tools/measure/README.md (a Release build in a work folder of its own, port 9334, Playwright). The
 test data is the capture log `D:\captures\bankcapturelogprod\20261208-1309.json` (25 MB, 3094 lines up to 168,889
