@@ -1,5 +1,33 @@
 # LexPen - handoff (sessions of 2026-10-16 and 2026-10-19)
 
+## Resume here (session "LexPen", 2026-12-11)
+
+Resume this conversation with `claude --resume` (session name "LexPen"); this section is enough without it.
+
+**Branch `plan-51`**, nothing pushed, the working tree clean except the untracked files that were there before
+(docs/examples, web/, plans 08/19/39/40). Commits of this session, newest first:
+- `5524098` Plan 60 revised: a file within 1 s (never over 2 s), a preview at once; LexPen kept running from logon
+  with a warm spare window and previewer view, Explorer's open through a COM verb, a native launcher.
+- `ca1bfa1` Plan 51 step 1: no re-read of an open file after LexPen's own save (MainForm: `saving`, `ownSaves`,
+  `IsOwnSave`, `NoteOwnSave`; by length + SHA-256, not by time).
+- `cb2b363` Plan 61 written: sort and filter the CSV column view (view only). Not built.
+- `9cbae88` Plan 51 step 1: Reading/Saving in the status bar (`.mm-st-work`, `workWhile`, event `readProgress`;
+  the host reads in 4 MB pieces); a file too large for the JSON answer (about 300 MB) is an error, not a crash.
+- `973df80` Plan 51 step 1: less whole-text work at open and on a tab switch (readEol with indexOf, showActive in one
+  CodeMirror operation, no change-marker diff for a clean doc, highlights read only when there are some).
+  25 MB capture log: open's longest block 273-332 ms (was 632), tab switches 0-66 ms (were 150-170).
+
+**Next, in this order (agreed):**
+1. Plan 51 step 2: host line index and windowed reading (scrolling a huge file, read-only for now, behind a
+   switch). See docs/plans/51-PLAN-large-files.md, section on the steps. Step 1 is done.
+2. Plan 60 has open questions waiting for your answers (background LexPen from logon and its memory; more files
+   next to the exe; a picture of the last window at a cold start). Not started.
+3. Plan 61 (CSV view sort/filter): no open questions; not started.
+
+**Measuring:** tools/measure/README.md (a Release build in a work folder of its own, port 9334, Playwright). The
+test data is the capture log `D:\captures\bankcapturelogprod\20261208-1309.json` (25 MB, 3094 lines up to 168,889
+characters).
+
 ## 0. Current state (2026-10-19)
 
 **Repository**
