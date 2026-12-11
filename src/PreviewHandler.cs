@@ -26,6 +26,9 @@ static class Previewer
     public static void Serve(AppHost app)
     {
         if (cookie != 0) return;
+        // Only the LexPen the class is registered with: another copy (a test build, a debug build, another folder)
+        // serving it too could take the previews of the LexPen you use, and keep them when it hangs or is stopped.
+        if (!string.Equals(RegisteredExe, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return;
         var factory = Wrappers.GetOrCreateComInterfaceForObject(new PreviewClassFactory(app), CreateComInterfaceFlags.None);
         var clsid = Clsid;
         if (CoRegisterClassObject(ref clsid, factory, ClsctxLocalServer, RegclsMultipleUse, out cookie) != 0) cookie = 0;

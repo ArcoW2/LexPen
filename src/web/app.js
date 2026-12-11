@@ -5504,6 +5504,7 @@ events.open = async ({ folder, files, edit }) => {
     if (!folderPane.floating) setSidebar(true);
   }
   for (const path of files || []) await (edit ? editFile(path) : goToOrOpen(path)).catch(e => toast(e.message));
+  host('opened').catch(() => {});   // shown: the host logs how long the launch took (StartLog)
 };
 
 // Edit in LexPen: the file in the editor, whatever its language opens in; a tab it has already in the preview only gets

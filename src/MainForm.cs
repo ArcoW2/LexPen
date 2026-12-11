@@ -85,6 +85,8 @@ sealed class MainForm : Form
 
     // The Print window open now (modal), for the page's later rendering of its text ("printRendered").
     PrintForm? printing;
+    bool shown;   // the page has shown its first layout (layoutShown): its files are on screen
+
     // Messages for the page wait here until it has asked for "init".
     bool pageReady;
     readonly List<string> queue = [];
@@ -396,6 +398,7 @@ sealed class MainForm : Form
             try
             {
                 await web.EnsureCoreWebView2Async(await app.WebEnvironment());
+                StartLog.Mark("browser");
                 return true;
             }
             catch (COMException ex) when (ex.HResult == Aborted)
@@ -764,6 +767,7 @@ sealed class MainForm : Form
         {
             case "init":
             {
+                StartLog.Mark("page");
                 var init = new JsonObject
                 {
                     ["id"] = Id,
@@ -1468,6 +1472,15 @@ sealed class MainForm : Form
             case "layoutShown":
                 PageLayout = msg["layout"]?.DeepClone() as JsonObject;
                 app.LayoutShown(this);
+                if (!shown)
+                {
+                    shown = true;
+                    app.HandoverShown(this, true);   // its files shown: the start's or the handover's time (StartLog)
+                }
+                return null;
+
+            case "opened":   // the files a launch sent to this window shown (events.open)
+                app.HandoverShown(this, false);
                 return null;
 
             case "layoutImport":

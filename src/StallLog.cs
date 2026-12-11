@@ -52,6 +52,12 @@ static class StallLog
     /// <summary>A line of the page's own (a script that ran long).</summary>
     public static void Note(string text) => Write($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  page  {text}");
 
+    /// <summary>A line of another kind (StartLog: "start", "handover").</summary>
+    public static void Line(string kind, string text) => Write($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {kind}  {text}");
+
+    /// <summary>The log's file, before the watchdog starts (StartLog writes to it from the start).</summary>
+    public static void SetPath(string logPath) => path = logPath;
+
     static void Watch()
     {
         var clock = Stopwatch.StartNew();

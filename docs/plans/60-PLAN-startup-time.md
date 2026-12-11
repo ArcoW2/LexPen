@@ -1,7 +1,8 @@
 # Plan: LexPen shows a file within a second; a preview at once
 
 Status: draft 2026-12-09, revised 2026-12-11 (the goal: within 1 s, never more than 2 s; LexPen kept running and
-warm), revised 2026-12-12 (the open questions answered); in progress. The number in the file name is the priority; rename to reorder.
+warm), revised 2026-12-12 (the open questions answered); step 1 built 2026-12-12 (see As built); its measurements
+contradict 3.1's time before Main, so steps 2 to 4 wait for a decision (4). The number in the file name is the priority; rename to reorder.
 
 ## 1. What this is about
 
@@ -58,7 +59,28 @@ What this means for the goal: WebView2 and the page alone take 1.0 to 1.1 s in t
 about 0.6 s more. A cold start cannot reach 1 s with any change to LexPen's own steps; only a LexPen that is already
 running and warm can. The cold start aims at under 2 s (3.6).
 
-### 3.2 LexPen kept running and warm
+### 3.1a Measured again with the timing lines (2026-12-12)
+
+The same kind of build (published, single file, ReadyToRun) in the scratchpad, a throwaway data folder, small.md on the
+command line, closed with its window's close between runs; the lines step 1 writes (stalls.log). In ms, each step
+since the one before:
+
+| Run | To Main | Before the host | Settings | Themes | Language packs | Macros, registered | Window | Browser | Page (init) | Shown | Total |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 (first after the build) | 942 | 359 | 35 | 448 | 1016 | 1 | 156 | 493 | 401 | 1383 | 5234 |
+| 2 | 72 | 60 | 64 | 36 | 89 | 1 | 131 | 401 | 360 | 1304 | 2517 |
+| 3 | 72 | 55 | 64 | 32 | 85 | 1 | 117 | 312 | 257 | 1269 | 2265 |
+| 4 | 77 | 59 | 61 | 36 | 85 | 2 | 120 | 319 | 263 | 1259 | 2281 |
+
+A handover (a second LexPen.exe with a file, the first one running with its window): 105 to 121 ms in four runs, from
+the second process's start to the file shown in the open window.
+
+What differs from 3.1: the time before Main is 72 to 77 ms, not 1.6 to 1.9 s (only the first run after the build,
+942 ms, comes near). Why 3.1 measured more is [not yet checked]; a virus scanner reading the exe at each start is one
+explanation that fits both the first run here and 3.1. The largest part now is the page's own start after init (the
+languages, keys, ribbon, session, the file read and shown): about 1.25 s.
+
+
 
 - **A setting, off by default** (Settings: "Keep LexPen running in the background"). On: an entry in the user's Run
   key (`LexPen.exe -Background`), written when the setting is turned on and at LexPen's start as the Explorer menu
@@ -80,6 +102,9 @@ running and warm can. The cold start aims at under 2 s (3.6).
   it, or the exe's write time) and restarts itself when it has no window open.
 
 ### 3.3 Handing a file over without a process start
+
+(Measured in 3.1a: a handover is already about 0.1 s here. This section only pays off where the exe's start is slow
+on the machine LexPen is installed on, which the timing lines there will show.)
 
 - **From Explorer** (double-click, Open with, View in LexPen): the file types' open verb gets a `DelegateExecute`
   COM class (IExecuteCommand) that the running LexPen registers at its start, as it registers the previewer's class
@@ -170,4 +195,27 @@ new build). Each change measured on its own, as in 3.1.
 
 ## 4. Open questions
 
-None.
+1. The measurements of 3.1a do not show the 1.6 to 1.9 s before Main that steps 2 and 3 (the background LexPen, the
+   handover without a process start, the native launcher) were planned around: a handover takes about 0.1 s and the
+   time before Main about 75 ms. Before building them: install this build, use LexPen as usual for a day, and look at
+   the "start" and "handover" lines in stalls.log (State folder). If the installed LexPen shows the slow times there,
+   steps 2 and 3 go ahead as planned; if not, they are dropped and step 4 starts with the page's own start (about
+   1.25 s). Which one?
+
+## 5. As built
+
+### Step 1: the timing lines (2026-12-12)
+
+- StartLog.cs: Mark(step) notes the time since the process's start; the first window's first layoutShown writes one
+  "start" line to stalls.log with each step's time (to Main, before the host, settings, themes, language packs,
+  macros and registrations, window, browser, page, shown). A previewer's start says "the first preview".
+- A handover: the launching process sends its own start time with the paths; the running LexPen writes a "handover"
+  line when the files are shown: a new window at its first layoutShown, a window open already when the page has
+  opened them (events.open sends "opened").
+- Main's steps are marked for the stall log too (StallLog.Doing "starting: ..."), and the watchdog now starts before
+  the host is made, so a slow start is logged with the step it was in.
+- Found while measuring, fixed: a copy of LexPen that is not the exe the previewer is registered with (a test build, a
+  debug build, another folder) no longer serves the previews (Previewer.Serve). Before, a test copy served them too and
+  could take the previews of the LexPen in use; likely what blocked it on 2026-12-11. Turning the previewer on in the
+  settings serves it at once from then on.
+- Tests: the full suite (573 passed); the start and handover lines measured in a published copy (3.1a).
