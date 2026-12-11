@@ -224,7 +224,10 @@ sealed class MainForm : Form
     {
         if (!watchedFiles.Contains(path)) return;
         var kind = File.Exists(path) ? "changed" : "removed";
-        if (kind == "changed" && (saving.ContainsKey(path) || IsOwnSave(path))) return;
+        // Our save replaces the file (File.Replace: the old one moved away, the new one put in its place), so while it
+        // runs the file is briefly not there: not removed.
+        if (saving.ContainsKey(path)) return;
+        if (kind == "changed" && IsOwnSave(path)) return;
         lock (changes) changedFiles[path] = kind;
         NotifyChange();
     }
@@ -242,12 +245,13 @@ sealed class MainForm : Form
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    // After our save of `bytes` to `path` (off the UI thread): what it wrote kept, and the change events of the write
-    // itself, which came in while it was written, dropped.
+    // After our save of `bytes` to `path` (off the UI thread): what it wrote kept, and the events of the write itself,
+    // which came in while it was written, dropped: a change, and a removal (the moment File.Replace had moved the old
+    // file away; the file is there again).
     void NoteOwnSave(string path, byte[] bytes)
     {
         ownSaves[path] = (bytes.LongLength, System.Security.Cryptography.SHA256.HashData(bytes));
-        lock (changes) if (changedFiles.TryGetValue(path, out var kind) && kind == "changed") changedFiles.Remove(path);
+        lock (changes) changedFiles.Remove(path);
     }
 
     bool IsOwnWrite(string path) =>
