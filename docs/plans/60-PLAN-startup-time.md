@@ -1,7 +1,7 @@
 # Plan: LexPen shows a file within a second; a preview at once
 
 Status: draft 2026-12-09, revised 2026-12-11 (the goal: within 1 s, never more than 2 s; LexPen kept running and
-warm); not started. The number in the file name is the priority; rename to reorder.
+warm), revised 2026-12-12 (the open questions answered); in progress. The number in the file name is the priority; rename to reorder.
 
 ## 1. What this is about
 
@@ -15,13 +15,13 @@ mutex, then the pipe). Measured fact for the exe's start; the handover itself af
 
 ## 2. The solution, in brief
 
-LexPen stays running in the background, started at logon, and keeps one window ready that is fully started and
+With a setting (off by default), LexPen stays running in the background, started at logon, and keeps one window ready that is fully started and
 hidden: its WebView2 and page loaded, the editor's scripts run. Opening a file shows that window with the file and
 makes the next spare in the background. Explorer hands a file to the running LexPen without starting a process (a
 COM verb, as the previewer already does), and every other start goes through a small native launcher that only
 passes the file on. The previewer keeps a warm preview view the same way. The cold start (no LexPen running) gets
-the fixes already planned: the page's files out of the exe, the start's steps marked and measured, what can wait
-after the window, a large file after the window.
+the fixes already planned: the start's steps marked and measured, what can wait after the window, a large file after
+the window, and the page's files out of the exe only when a test build shows it starts faster.
 
 ## 3. Details
 
@@ -60,8 +60,9 @@ running and warm can. The cold start aims at under 2 s (3.6).
 
 ### 3.2 LexPen kept running and warm
 
-- **Started at logon**: an entry in the user's Run key (`LexPen.exe -Background`), written at LexPen's start as the
-  Explorer menu entries are, with a setting to turn it off. It starts at below-normal priority and a few seconds
+- **A setting, off by default** (Settings: "Keep LexPen running in the background"). On: an entry in the user's Run
+  key (`LexPen.exe -Background`), written when the setting is turned on and at LexPen's start as the Explorer menu
+  entries are; off: the entry removed, and LexPen behaves as today. It starts at below-normal priority and a few seconds
   after logon [delay not yet chosen], so it does not slow the logon itself.
 - **Stays running** when the last window closes: no window, no tray icon. Today a LexPen with no window and no
   preview ends after 120 s (EndWhenIdle, for -Embedding); with the background setting on it does not end. Exit
@@ -97,9 +98,14 @@ running and warm can. The cold start aims at under 2 s (3.6).
   window. A host's SetWindow takes that view and reparents it; the next one is made at idle.
 - A series of files in the preview pane reuses the view already (56-PLAN-preview-handler.md: SetWindow ... Unload);
   that stays.
-- With no LexPen running, the first preview is a cold start (3.6); the background LexPen of 3.2 makes that rare.
+- With no LexPen running, the first preview is a cold start (3.6); the background LexPen of 3.2 makes that rare
+  when the setting is on.
 
 ### 3.5 The page's files in a pack next to the exe
+
+Only when it measurably speeds the start: first a test build of LexPen with the pack, against the single exe, measured
+as in 3.1 (the empty app's difference is not taken as LexPen's). No gain: the exe stays one file and this section is
+dropped.
 
 - One file, `LexPen.web` next to the exe, made by the build from `src\web` (a zip without compression, or a simple
   index plus the files after it: [not yet chosen], whichever WebFiles reads fastest by name). WebFiles opens it once
@@ -118,7 +124,8 @@ running and warm can. The cold start aims at under 2 s (3.6).
 The target: the window with the file under 2 s from a cold start (no LexPen running, not the first start after a
 new build). Each change measured on its own, as in 3.1.
 
-- The pack (3.5): about 1.1 s less before Main (the measured empty-app difference).
+- The pack (3.5), when its test build shows a gain: the empty app lost 1.1 s before Main; LexPen's gain
+  [not yet measured].
 - The WebView2 environment created at the start of Main, in parallel with AppHost's watchers and the window, not
   after the window's OnLoad.
 - The language packs and themes: the 0.5 s of the watchers is mostly reading every language pack (YAML) and theme;
@@ -130,6 +137,8 @@ new build). Each change measured on its own, as in 3.1.
 - A large file in the session: today the page reads every restored file before the editor loads; the 25 MB capture
   log adds 1.3 to 2.2 s before anything shows. The window, the editor and the small files come first; a large file
   shows "Reading..." in its tab and fills in when it is read (plan 51's never-blocking rule).
+- Not done: a picture of the window as it was last closed, shown until the page is up. It could show a document's
+  text to whoever starts LexPen next.
 
 ### 3.7 The stall log at start
 
@@ -154,18 +163,11 @@ new build). Each change measured on its own, as in 3.1.
   a series of files: each from the request to the file shown, against the 1 s target.
 - Cold: the same with no LexPen running, against 2 s.
 - The background LexPen: logon start, no window after the last one closes, Exit, an update over a running one, the
-  setting off (no Run entry, ends as today).
+  setting off (the default: no Run entry, ends as today).
 - WebFiles: every file the exe served before is served from the pack, byte for byte (a test over WebFiles.Paths);
   a missing or wrong pack gives the message, not an empty window.
 - The previewer and Explorer's menu actions still work with the pack and the launcher.
 
 ## 4. Open questions
 
-1. LexPen running in the background from logon, with a spare window that costs memory (3.2): acceptable, and on by
-   default, or a setting you turn on?
-2. More files next to the exe (`LexPen.web`, and the launcher with the app beside it): does that fit how LexPen is
-   installed for you (C:\Win32App\LexPen, copied by hand or by a deployment tool), and for the people you give it
-   to? With it, an update is the files together.
-3. A cold start shows nothing until WebView2 and the page are up (about 1 s at best, 3.1). Should LexPen show its
-   window frame at once with a picture of how it looked when last closed, swapped for the live page when ready? It
-   looks started sooner; it cannot be typed in until the swap.
+None.
