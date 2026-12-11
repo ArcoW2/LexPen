@@ -991,7 +991,8 @@ function onDocChange(doc) {
   for (const tab of tabsOf(doc)) {
     tab.stale = true;
     tab.lines = null;
-    if (paneOf(tab).active === tab && tab.mode === 'split') scheduleRender(tab);
+    // Preview only too: a change made without the editor on screen (a sort, a macro) shows at once.
+    if (paneOf(tab).active === tab && tab.mode !== 'edit') scheduleRender(tab);
   }
   doc.version++;
   if (doc.hexData) hexDocChanged(doc);   // a tab of it in Hex shows the new bytes (hexview.js)
