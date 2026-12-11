@@ -41,9 +41,11 @@ const MACRO_BUILTINS = {
   jsontype: [2, (s, path) => macroJsonType(s, path)],
   jsonappend: [3, (s, path, value) => macroJsonAdd(s, path, value, false, 'jsonAppend')],
   jsonprepend: [3, (s, path, value) => macroJsonAdd(s, path, value, true, 'jsonPrepend')],
+  jsongetarraycount: [2, (s, path) => macroJsonArrayCount(s, path)],
+  jsonplacearraycount: [4, (s, path, prefix, suffix) => macroJsonPlaceArrayCount(s, path, prefix, suffix)],
 };
 
-// ---------- JSON (jsonGet, jsonRemove, jsonType, jsonAppend, jsonPrepend) ----------
+// ---------- JSON (jsonGet, jsonRemove, jsonType, jsonAppend, jsonPrepend, jsonGetArrayCount, jsonPlaceArrayCount) ----------
 // A path is keys and list numbers between dots ("items.0.amount", counted from 0). A key that meets a list goes into
 // every record of it: jsonGet then gives [[full path, value], ...], jsonRemove removes it from each. A * is any depth,
 // none too: "*._links" is every _links, at the top and inside anything.
@@ -120,6 +122,31 @@ function macroJsonAdd(s, path, value, top, fn) {
     for (const k of Object.keys(t)) delete t[k];
     t[key] = copy();
     for (const [k, v] of rest) t[k] = v;
+  }
+  return JSON.stringify(root, null, 2);
+}
+// jsonGetArrayCount: the number of items of the list at the path; through records or a *, of every list found
+// together; "" when no list is there.
+function macroJsonArrayCount(s, path) {
+  const lists = macroJsonWalk(macroJsonParse(s, 'jsonGetArrayCount'), macroJsonSteps(path)).found.filter(f => Array.isArray(f.value));
+  return lists.length ? String(lists.reduce((n, f) => n + f.value.length, 0)) : '';
+}
+// jsonPlaceArrayCount: before each list the path leads to that is a key's value, a key prefix + that key + suffix
+// with the number of its items ("booked" with "_", "_count": "_booked_count": 3); one there already gets the new
+// number and moves there. No such list: the text as it was.
+function macroJsonPlaceArrayCount(s, path, prefix, suffix) {
+  const root = macroJsonParse(s, 'jsonPlaceArrayCount'), steps = macroJsonSteps(path);
+  const lists = macroJsonWalk(root, steps).found.filter(f => Array.isArray(f.value) && f.parent && !Array.isArray(f.parent));
+  if (!lists.length) return s;
+  for (const f of lists) {
+    const name = prefix + f.key + suffix;
+    if (name === f.key) throw new MacroError('jsonPlaceArrayCount: give a prefix or a suffix (the count would replace the list)');
+    const entries = Object.entries(f.parent).filter(([k]) => k !== name);
+    for (const k of Object.keys(f.parent)) delete f.parent[k];
+    for (const [k, v] of entries) {
+      if (k === f.key) f.parent[name] = f.value.length;
+      f.parent[k] = v;
+    }
   }
   return JSON.stringify(root, null, 2);
 }

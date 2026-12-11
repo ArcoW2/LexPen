@@ -344,6 +344,38 @@ public class MacroLangTests
         Assert.StartsWith("error jsonGet: the text is not JSON", RunAsk("type jsonGet(\"{a\", \"a\")", ""));
     }
 
+    // A bank's transactions: two lists in transactions, a list of fees in each booked record.
+    const string Trans = """{"transactions":{"booked":[{"id":"a","fees":[1,2]},{"id":"b","fees":[]}],"pending":[{"id":"c","fees":[3]}],"note":"x"}}""";
+    static string RunTrans(string lines) => RunAsk("set $j = \"" + Trans.Replace("\"", "\\\"") + "\"\n" + lines, "");
+
+    [Fact]
+    public void JsonGetArrayCountGivesTheItemsOfAListAndOfEveryListFoundTogether()
+    {
+        Assert.Equal("type 2", RunTrans("type jsonGetArrayCount($j, \"transactions.booked\")"));
+        Assert.Equal("type 0", RunTrans("type jsonGetArrayCount($j, \"transactions.booked.1.fees\")"));
+        Assert.Equal("type 2", RunTrans("type jsonGetArrayCount($j, \"transactions.booked.fees\")"));   // through the records
+        Assert.Equal("type 3", RunTrans("type jsonGetArrayCount($j, \"*.fees\")"));
+        Assert.Equal("type <>", RunTrans("type \"<\" & jsonGetArrayCount($j, \"transactions.note\") & jsonGetArrayCount($j, \"nope\") & \">\""));
+    }
+
+    [Fact]
+    public void JsonPlaceArrayCountPutsTheCountRightBeforeEachList()
+    {
+        var one = RunTrans("type jsonPlaceArrayCount($j, \"transactions.booked\", \"_\", \"_count\")");
+        Assert.Equal("_booked_count,booked,pending,note", Keys(one, "transactions"));
+        Assert.Equal("2", JsonDocument.Parse(one[5..]).RootElement.GetProperty("transactions").GetProperty("_booked_count").GetRawText());
+        // Through the records and with a *: every list found, each in its own object.
+        var fees = RunTrans("type jsonPlaceArrayCount($j, \"*.fees\", \"\", \"Count\")");
+        Assert.Equal("id,feesCount,fees", Keys(fees, "transactions.booked.0"));
+        Assert.Equal("""[["transactions.booked.0.feesCount",2],["transactions.booked.1.feesCount",0],["transactions.pending.0.feesCount",1]]""",
+            Compact(RunAsk("set $j = \"" + Compact(fees[5..]).Replace("\"", "\\\"") + "\"\ntype jsonGet($j, \"*.feesCount\")", "")[5..]));
+        // Again: the count replaced, not added twice; no list there: the text as it was.
+        var twice = RunAsk("set $j = \"" + Compact(one[5..]).Replace("\"", "\\\"") + "\"\ntype jsonPlaceArrayCount($j, \"transactions.booked\", \"_\", \"_count\")", "");
+        Assert.Equal("_booked_count,booked,pending,note", Keys(twice, "transactions"));
+        Assert.Equal("type " + Trans, RunTrans("type jsonPlaceArrayCount($j, \"transactions.note\", \"_\", \"_count\")"));
+        Assert.StartsWith("error jsonPlaceArrayCount: give a prefix or a suffix", RunTrans("type jsonPlaceArrayCount($j, \"transactions.booked\", \"\", \"\")"));
+    }
+
     // The keys of the object at `path` in the typed JSON, in order.
     static string Keys(string typed, string path = "")
     {
