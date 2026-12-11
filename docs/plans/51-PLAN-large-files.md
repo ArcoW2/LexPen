@@ -78,9 +78,13 @@ view is in the page. Features that need the whole text in the page are off in th
   Found while building the status bar (2026-12-10): a file of about 300 MB crashed LexPen. The host read it, but
   turning the answer into JSON failed (System.Text.Json refuses a string value that large) outside the request's
   error handling. Fixed: that failure is now the request's error ("name is too large to open: ..."), and LexPen
-  keeps running. Opening such a file is step 2. Not fixed: after LexPen saves the 25 MB file, the file watcher
-  still reports it as changed and the page reads the whole file again; the mark for LexPen's own write (ownWrites)
-  does not hold for it [cause not yet checked].
+  keeps running. Opening such a file is step 2. Also fixed: after LexPen saved an open file, the watcher for open
+  files reported it as changed (it never checked for LexPen's own writes) and the page read the whole file again.
+  Now the host drops a change event while its own save writes the file, and after it while the file holds exactly
+  the bytes that save wrote (same length, same SHA-256). Not by time (another program's write just after a save
+  must count) and not by the last-write time, which after File.Replace reads back as the previous save's for a
+  moment. Measured on the 25 MB file, five runs: no read after three saves; an append by another program after a
+  save read once and shown.
 - **Test of the rule**: a keystroke typed while the operation runs is shown within a short time; [not yet
   chosen] the limit (to be set from the measurements, not guessed).
 

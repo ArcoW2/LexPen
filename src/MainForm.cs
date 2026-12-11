@@ -124,6 +124,14 @@ sealed class MainForm : Form
     readonly HashSet<string> freshFiles = new(StringComparer.OrdinalIgnoreCase);
     // Our own saves are not news for the tree highlight.
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> ownWrites = new(StringComparer.OrdinalIgnoreCase);
+    // An open file as our own save left it (its length and the hash of its bytes): a change event while it still
+    // holds those bytes is that save's, not news for the page, which would read the whole file again
+    // (docs/plans/51-PLAN-large-files.md 3.1). By content, not by time: another program's write just after a save
+    // still counts. Not by the last-write time either: after File.Replace it reads back as the previous save's for a
+    // moment (measured 2026-12-11).
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, byte[] Hash)> ownSaves = new(StringComparer.OrdinalIgnoreCase);
+    // Files our save is writing now: their events are that save's (a large file takes longer than ChangeQuiet).
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> saving = new(StringComparer.OrdinalIgnoreCase);
 
     public MainForm(AppHost app, int id, Start start)
     {
@@ -216,8 +224,30 @@ sealed class MainForm : Form
     {
         if (!watchedFiles.Contains(path)) return;
         var kind = File.Exists(path) ? "changed" : "removed";
+        if (kind == "changed" && (saving.ContainsKey(path) || IsOwnSave(path))) return;
         lock (changes) changedFiles[path] = kind;
         NotifyChange();
+    }
+
+    // On the watcher's thread: the file holds the bytes of our last save. Hashed only when the length is the same.
+    bool IsOwnSave(string path)
+    {
+        if (!ownSaves.TryGetValue(path, out var own)) return false;
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return file.Length == own.Length && System.Security.Cryptography.SHA256.HashData(file).AsSpan().SequenceEqual(own.Hash);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    // After our save of `bytes` to `path` (off the UI thread): what it wrote kept, and the change events of the write
+    // itself, which came in while it was written, dropped.
+    void NoteOwnSave(string path, byte[] bytes)
+    {
+        ownSaves[path] = (bytes.LongLength, System.Security.Cryptography.SHA256.HashData(bytes));
+        lock (changes) if (changedFiles.TryGetValue(path, out var kind) && kind == "changed") changedFiles.Remove(path);
     }
 
     bool IsOwnWrite(string path) =>
@@ -1938,7 +1968,9 @@ sealed class MainForm : Form
             ownWrites[path] = DateTime.UtcNow;
             try
             {
-                await Task.Run(() => ElevatedWriter.Write(path, bytes, backup, keepReadOnly));
+                saving[path] = 0;
+                try { await Task.Run(() => { ElevatedWriter.Write(path, bytes, backup, keepReadOnly); NoteOwnSave(path, bytes); }); }
+                finally { saving.TryRemove(path, out _); }
                 return true;
             }
             catch (UnauthorizedAccessException) when (!app.Elevated.Running || msg["never"]?.GetValue<bool>() == true)
@@ -1948,8 +1980,10 @@ sealed class MainForm : Form
             catch (UnauthorizedAccessException) { }   // a close's helper runs: it writes this one too
         }
         var keep = msg["keep"]?.GetValue<bool>() == true;
-        return await app.Elevated.Write(Handle, path, bytes, backup, keepReadOnly, keep, () => ownWrites[path] = DateTime.UtcNow)
-            ? true : new JsonObject { ["refused"] = "cancelled" };
+        if (!await app.Elevated.Write(Handle, path, bytes, backup, keepReadOnly, keep, () => ownWrites[path] = DateTime.UtcNow))
+            return new JsonObject { ["refused"] = "cancelled" };
+        await Task.Run(() => NoteOwnSave(path, bytes));
+        return true;
     }
 
     // A file's highlights written (off the UI thread), then the other windows told.
