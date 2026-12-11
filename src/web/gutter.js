@@ -183,7 +183,8 @@ function foldFinder(doc) {
 // every tenth line, a dash halfway, a small dot on the others; relative, counted from the cursor line.
 function lineNumberFormatter(pane) {
   const tens = setting('lineNumbers') === 'tens', relative = setting('lineNumberCount') === 'relative';
-  const at = pane.numbersAt = relative ? pane.cm.getCursor().line + 1 : 0;
+  // The editor's numbers start at firstLineNumber (a large file's window, largefile.js).
+  const at = pane.numbersAt = relative ? pane.cm.getCursor().line + pane.cm.getOption('firstLineNumber') : 0;
   return n => {
     if (relative && n === at) return String(n);
     const shown = relative ? Math.abs(n - at) : n;
@@ -203,7 +204,7 @@ function updateRelativeNumbers(pane) {
     if (line) cm.addLineClass(line, 'gutter', 'mm-cursor-number');
     pane.numberLine = line;
   }
-  if (relative && pane.numbersAt !== cm.getCursor().line + 1) cm.setOption('lineNumberFormatter', lineNumberFormatter(pane));
+  if (relative && pane.numbersAt !== cm.getCursor().line + cm.getOption('firstLineNumber')) cm.setOption('lineNumberFormatter', lineNumberFormatter(pane));
 }
 
 // The cursors' lines in the gutter (setting gutter.cursor), in the colour the ruler shows the cursors' columns in:

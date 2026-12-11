@@ -555,6 +555,7 @@ async function loadDoc(path) {
   // Not text, a kind a pack knows by its first bytes, whatever the file's name (docs/plans/executed/PLAN-non-text-files.md).
   if (got.kind) return loadKindDoc(path, got.kind);
   if (got.binary) return loadBinaryDoc(path, got.readOnly);
+  if (got.large) return loadLargeDoc(path, got);   // read in windows of lines (largefile.js)
   const { text, encoding, readOnly, language, ranges, notKind } = got;
   const found = findDoc(path), doc = found ?? makeDoc({ path, text, encoding });
   // Named as such a kind (x.pdf) but text: opened as text, said so (its language is found by its text, never that kind).
@@ -599,6 +600,7 @@ async function loadBinaryDoc(path, readOnly) {
 // The document is no longer shown in this window.
 function dropDoc(doc, release = true) {
   docs.delete(doc);
+  if (doc.large) largeDrop(doc);   // largefile.js
   if (doc.marks) saveBookmarks(doc);
   dropPlaces(doc);   // places.js
   clearTimeout(doc.pushTimer);
@@ -614,7 +616,7 @@ function makeTab(doc, mode) {
   article.className = 'mm-preview';
   const tab = {
     id: ++lastTabId, doc, article,
-    mode: doc.pdf ? 'preview' : mode ?? openMode(doc),   // a PDF is only its preview, whatever a session kept
+    mode: doc.pdf ? 'preview' : doc.large ? 'edit' : mode ?? openMode(doc),   // a PDF is only its preview, a large file only the editor, whatever a session kept
     stale: true,         // the preview does not match the text
     cmDoc: null,         // linked CodeMirror Doc, see tabDoc
     previewTop: 0,
@@ -639,7 +641,7 @@ const activeTab = () => panes[state.activePane].active;
 const twoPanes = () => panes[1].tabs.length > 0;
 const bothShown = () => twoPanes() && state.hidden === null;   // two panes, neither hidden
 // Every tab of a file in this window edits it (the split, plan 13), unless set read-only; another window: the lock.
-const editable = tab => tab.doc.lock && !tab.readOnly && (!tab.doc.diskReadOnly || tab.doc.diskReadOnlyOff);
+const editable = tab => tab.doc.lock && !tab.readOnly && !tab.doc.large && (!tab.doc.diskReadOnly || tab.doc.diskReadOnlyOff);   // a large file: read-only for now (largefile.js)
 // Read-only as the tab menu and the action show it: set by the user, or the file's mark not turned off.
 const readOnlyShown = tab => !!tab.readOnly || (tab.doc.diskReadOnly && !tab.doc.diskReadOnlyOff);
 
@@ -977,6 +979,7 @@ async function ensureEditor(pane) {
 }
 
 function onDocChange(doc) {
+  if (doc.large?.swapping) return;   // another window of a large file's lines put in, not an edit (largefile.js)
   if (typeof highlightsEdited === 'function') highlightsEdited(doc);   // highlights.js: written again a second later
   const clean = doc.cmDoc.isClean(doc.savedGeneration);
   const before = changed(doc);
@@ -1477,7 +1480,7 @@ async function showActive(pane) {
     updateBar(pane);
   } else {
     pane.el.dataset.mode = tab.mode;
-    if (typeof loadHighlights === 'function') { loadHighlights(tab.doc); tellHighlightsWindow(); }   // highlights.js
+    if (typeof loadHighlights === 'function' && !tab.doc.large) { loadHighlights(tab.doc); tellHighlightsWindow(); }   // highlights.js
     const swapped = pane.previewEl.firstChild !== tab.article;
     if (swapped) pane.previewEl.replaceChildren(tab.article);
     if (tab.mode !== 'edit' && tab.stale) render(tab);   // builds the content before the first await
@@ -1493,7 +1496,8 @@ async function showActive(pane) {
         llPrepare(pane.cm, doc);   // its very long lines in windows before it is drawn (longlines.js)
         if (pane.cm.getDoc() !== doc) pane.cm.swapDoc(doc);
         setupGutter(pane);
-        loadBookmarks(tab.doc).then(() => pane.active === tab && paintBookmarks(pane));
+        if (!tab.doc.large) loadBookmarks(tab.doc).then(() => pane.active === tab && paintBookmarks(pane));   // a large file: not yet (by line in the window)
+        pane.cm.setOption('firstLineNumber', tab.doc.large ? tab.doc.large.first + 1 : 1);   // a large file: the window's first line
         loadRulerLines(tab.doc);   // the ruler's tab stops and helper lines (ruler.js)
         if (tab.doc.gitHead === undefined) loadGitHead(tab.doc).then(() => pane.active === tab && paintGit(pane));
         // Setting the mode re-colours the whole file, even when it is the same: only when this doc's own mode changed
@@ -1972,6 +1976,7 @@ function updateChrome() {
 async function setMode(mode) {
   const pane = panes[state.activePane], tab = pane.active;
   if (!tab || tab.doc.pdf || tab.doc.binary) return;   // a PDF is only its preview, a file of bytes only Hex
+  if (tab.doc.large && mode !== 'edit') return toast(`${docName(tab.doc)} is a large file: it is shown in the editor only.`);
   tab.hex = tab.hexChosen = false;   // a mode chosen: out of Hex (hexview.js)
   if (tab.mode === 'preview') tab.previewTop = pane.previewEl.scrollTop;
   // The preview opens: its cursor starts at the top of the view again (previewcursor.js).
@@ -2084,7 +2089,7 @@ function updateStatus() {
     const head = cm.getCursor('head'), selected = cm.getSelection(), block = blockSize(cm);
     // Past the end of the line (virtual.js), or a block's head (also past a line's end): that column.
     const past = blockOf(cm)?.head ?? virtualOf(cm), line = past ? past.line : head.line;
-    pos = `Ln ${line + 1}, Col ${(past ? past.col : textColumn(cm.getLine(head.line), head.ch, stopsOf(cm))) + 1}`;   // a tab to its stop
+    pos = `Ln ${line + 1 + (doc.large?.first ?? 0)}, Col ${(past ? past.col : textColumn(cm.getLine(head.line), head.ch, stopsOf(cm))) + 1}`;   // a tab to its stop
     const many = cursorStatus(cm);   // several cursors, occurrences (cursors.js)
     if (block) pos += ` (Block ${block})`;
     else if (many) pos += ` (${many})`;
@@ -2477,6 +2482,7 @@ async function diskChange(doc, kind, retry = true) {
     for (const pane of panes) updateBar(pane);
     return refreshTabs();
   }
+  if (doc.large) return;   // a large file: changes on disk are a later step (docs/plans/51-PLAN-large-files.md 3.8)
   if (doc.binary) {   // bytes (hexview.js): read again when nothing is unsaved, else asked as a text file is
     doc.disk = kind === 'removed' ? 'removed' : doc.dirty ? 'changed' : 'ok';
     if (kind !== 'removed' && !doc.dirty) await hexReload(doc).catch(() => {});
@@ -2591,6 +2597,7 @@ events.lock = async ({ path }) => {
   const doc = findDoc(path);
   if (!doc) return;
   doc.lock = true;
+  if (doc.large) return;   // read-only and read in windows: nothing to read again (largefile.js)
   try {
     const { text, encoding, readOnly } = await host('read', { path });
     doc.diskReadOnly = readOnly;
@@ -4714,6 +4721,7 @@ function onPreviewScroll(pane) {
 function onEditorScroll(pane) {
   const tab = pane.active;
   if (!tab) return;
+  if (tab.doc.large) largeScrolled(pane);   // near the window's edge: the next lines (largefile.js)
   markOutline(pane);
   // Split view: the preview follows the editor proportionally (not when goToLine placed both).
   if (pane.placed) pane.placed = false;

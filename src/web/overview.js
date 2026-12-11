@@ -56,7 +56,7 @@ function scheduleOverview(pane) {
 // The marks: { kind, from, to (lines, to included), colour }, in the order they are drawn (find matches on top).
 function overviewMarks(pane) {
   const cm = pane.cm, doc = pane.active?.doc, out = [];
-  if (!doc || pane.el.dataset.mode === 'preview') return out;
+  if (!doc || doc.large || pane.el.dataset.mode === 'preview') return out;   // a large file: no marks yet (largefile.js)
   const css = getComputedStyle(pane.editorEl), colour = name => css.getPropertyValue(name).trim();   // the editor may have a theme of its own
   const hunks = (list, kind, changed, added) => {
     for (const h of list ?? []) {
@@ -112,6 +112,7 @@ function overviewGeometry(pane) {
   const vbar = wrapper.querySelector('.CodeMirror-vscrollbar'), hbar = wrapper.querySelector('.CodeMirror-hscrollbar');
   const bottom = hbar && hbar.style.display !== 'none' ? hbar.offsetHeight : 0;
   const track = Math.max(1, wrapper.clientHeight - bottom);
+  if (pane.active?.doc.large) return largeGeometry(pane, track);   // the whole file, not the window (largefile.js)
   const total = Math.max(info.height, 1), count = cm.lineCount(), range = Math.max(0, total - info.clientHeight);
   const thumb = range ? Math.min(track, Math.max(OVERVIEW_THUMB, track * info.clientHeight / total)) : track;
   // A height in the text -> y on the strip; and back (a click): a y -> the scroll position that puts the thumb there.
@@ -190,6 +191,7 @@ function placeOverviewView(pane) {
 // line, the line in the middle (the block then on the mark), also on a mark under the block when the mouse does not
 // move; elsewhere the text scrolls so the block's middle is there, and the drag goes on from there.
 function overviewDown(pane, e) {
+  if (pane.active?.doc.large) return largeOverviewDown(pane, e);   // largefile.js
   const cm = pane.cm, g = overviewGeometry(pane), { mark, y } = overviewHit(pane, e), top = g.blockTop();
   const onBlock = g.range && y >= top && y <= top + g.thumb;
   // A line in the middle of the view, by its exact height (the strip's heights are sampled: close enough to draw,

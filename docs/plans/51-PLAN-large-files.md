@@ -2,7 +2,8 @@
 
 Status: draft 2026-12-08, revised 2026-12-09 (three times); in progress on the branch `plan-51`: step 1 measured
 and the whole-text work at open and on a tab switch cut back (3.1, 3.4a); the status bar's progress built for
-reading and saving. The number in the file name is the priority; rename to reorder.
+reading and saving. Step 2 built 2026-12-11 (3.11): a large file scrolls read-only in a window of lines, behind the
+switch LEXPEN_LARGE_MB. The number in the file name is the priority; rename to reorder.
 
 ## 1. What this is about
 
@@ -251,6 +252,26 @@ Each item is a candidate for a later step; the order is your call.
    the window across very long lines (3.4a), the bracket analysis and other whole-text work at open off the main
    thread; the status bar's progress for background work.
 2. Host: line index and windowed reading (scrolling a huge file, read-only for the moment, behind a switch).
+   **Built 2026-12-11.** The switch: the environment variable LEXPEN_LARGE_MB, the size in MB above which a text
+   file opens in large-file mode (unset: never); the read answers { large } and asks nothing. The host
+   (LargeText.cs): the encoding from the start of the file (byte order mark, else UTF-8 when its first 1 MB is valid
+   UTF-8, else ANSI); the line index in the background, a checkpoint every 1000 lines, its percent in the status bar
+   ("Indexing lines of name..."); a window of lines read from the checkpoint before it, decoded on its own, at most
+   3000 lines and 2 MB (a window ends after its last whole line; one line over 2 MB is cut, with a toast). The file is
+   opened per read, not kept open for the tab (the open file of 3.3 comes with the piece table, step 3). The page
+   (largefile.js) already does part of step 4: the tab's CodeMirror Doc holds the window, read-only, with the file's
+   line numbers (firstLineNumber); scrolling within a quarter of the window (at most 500 lines) of its edge reads the
+   window around the view and swaps it in, the view on the same line; the overview strip is the scroll bar of the
+   whole file (drag, click); Ctrl+Home / Ctrl+End and Go to line go through the file. Off for such a tab, for now: the
+   preview, Hex, the outline, bookmarks, highlights, git markers, changes on disk (3.8), find beyond the window.
+   Until the index is done, Ctrl+End goes to the last line counted so far, not yet to the end (3.3).
+   Measured 2026-12-11 (Release, the test copy over the debug port, a 10 ms heartbeat; tools/measure/large.py and
+   largeedge.py): a generated 285 MB log of 3,000,000 short lines opens in 192 ms to the first window, the longest
+   block 133 ms, and its index was done by the next check (the file in the disk cache); every window checked line by
+   line against its numbers. The 25 MB capture log (very long lines): open without a block over 60 ms; a window swap
+   blocks 80 to 148 ms (with 16 MB windows it was 313 to 432 ms, hence the 2 MB limit). What is left of that block
+   is CodeMirror taking in the new window whole (setValue) and the long-line marks placed again; swapping only the
+   lines that change is for step 4.
 3. Host: piece table, edits from the page, undo / redo.
 4. Page: the window, the separate scroll bar, edits sent, selections beyond the window, copy.
 5. Colouring in a worker with kept states.

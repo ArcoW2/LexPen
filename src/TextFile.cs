@@ -42,6 +42,16 @@ static class TextFile
         _ => Read(new UTF8Encoding(false), bytes, 0),
     };
 
+    /// <summary>A piece of a file read in its encoding, never taking its first bytes for a byte order mark (a window of a
+    /// large file, docs/plans/51-PLAN-large-files.md): a byte it cannot read kept as a stand-in, as <see cref="Decode"/> does.</summary>
+    public static string DecodePiece(byte[] bytes, string encoding) => encoding switch
+    {
+        Utf16Le => Read(new UnicodeEncoding(false, false), bytes, 0),
+        Utf16Be => Read(new UnicodeEncoding(true, false), bytes, 0),
+        Ansi => Read(AnsiEncoding(false), bytes, 0),
+        _ => Read(new UTF8Encoding(false), bytes, 0),
+    };
+
     // A byte that cannot be read becomes the stand-in StandIn + the byte, a private-use character (U+F780 to
     // U+F87F; the page shows it as 0xAB), and Encode writes the byte back: reading and saving an untouched file
     // gives the same bytes. A real character in that range is kept the same way, as the stand-ins of its own bytes,

@@ -27,6 +27,11 @@ The scripts:
 - `trace.py "<js>"`: one action traced; the longest main-thread tasks by event.
 - `check.py`: line-end counting against the old loop, change markers, tab switching, a screenshot.
 - `work.py <folder>`, `pct.py <folder\>`, `ev.py <folder\>`: the status bar's Reading/Saving text and read percent.
+- `large.py <file> <shot.png>`: large-file mode (start the copy with `LEXPEN_LARGE_MB=50`; a file whose lines start
+  with their own number, 8 digits): open, scroll through windows, Ctrl+End / Ctrl+Home, go to a line, the strip;
+  every check compares the top line's text with its number.
+- `largeedge.py`: in the large file open in the copy, the view to near each window edge and back; the window read and
+  the main-thread blocks over 60 ms.
 - `reread2.py <file>`: saves three times (expect no read), then an append by another program (expect one).
 
 In JS passed from Python, write Windows paths with String.raw`...` or pass them as an argument: backslashes in

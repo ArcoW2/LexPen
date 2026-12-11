@@ -370,6 +370,7 @@ appAction('findReferences', { title: 'Find references', hint: 'The name at the c
   run: (_, { pane }) => findReferences(pane) });
 appAction('goToLine', { title: 'Go to line', hint: 'A line number, or line:column; +n or -n: that many lines down or up; the cursor goes there', group: 'edit', editor: true,
   run: async (_, { pane }) => {
+    if (pane.active?.doc.large) return largeAskLine(pane);   // the file's lines, not the window's (largefile.js)
     const cm = pane.cm, here = cm.getCursor();
     const relative = setting('lineNumberCount') === 'relative' && setting('lineNumbers') !== 'none';
     const answer = relative

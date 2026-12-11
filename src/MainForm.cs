@@ -622,6 +622,9 @@ sealed class MainForm : Form
                 "gitState" => await Task.Run(() => GitState(msg["path"]!.GetValue<string>())),
                 "folderList" => await Task.Run(() => FolderList(msg)),
                 "format" => await Task.Run(() => Format(msg)),
+                "largeOpen" => await LargeOpen(msg["path"]!.GetValue<string>()),
+                "largeLines" => await LargeLines(msg),
+                "largeClose" => LargeClose(msg["large"]!.GetValue<int>()),
                 "read" => await ReadFile(msg["path"]!.GetValue<string>(), msg["ask"]?.GetValue<bool>() == true, msg["id"]!.GetValue<int>()),
                 "write" => await WriteFile(msg),
                 // Hex (docs/plans/executed/PLAN-hex-view.md): a file's bytes read and written whole, as base64; a text tab's
@@ -665,6 +668,46 @@ sealed class MainForm : Form
     }
 
     readonly Dictionary<int, CancellationTokenSource> folderChecks = [];
+
+    // Large files open in this window (docs/plans/51-PLAN-large-files.md, step 2), by the id the page knows them by.
+    readonly Dictionary<int, LargeText> largeFiles = [];
+    int lastLargeId;
+
+    /// <summary>The switch for large-file mode while it is being built: the environment variable LEXPEN_LARGE_MB, the
+    /// size in MB above which a text file opens in it; unset (or not a number): never.</summary>
+    static readonly long LargeFrom = double.TryParse(Environment.GetEnvironmentVariable("LEXPEN_LARGE_MB"),
+        System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mb) && mb >= 0
+        ? (long)(mb * 1024 * 1024) : long.MaxValue;
+
+    // A large file opened: its line index built in the background, the page told how far (the event largeIndex).
+    async Task<JsonNode?> LargeOpen(string path)
+    {
+        var large = await Task.Run(() => LargeText.Open(path));
+        var id = ++lastLargeId;
+        largeFiles[id] = large;
+        // Progress<T> made here, on the UI thread: its reports come back to it, where Post may run.
+        var progress = new Progress<int>(percent => Post(new JsonObject
+            { ["event"] = "largeIndex", ["id"] = id, ["percent"] = percent, ["lines"] = large.Lines }));
+        _ = large.Index(progress).ContinueWith(t =>
+        {
+            if (!IsDisposed) Post(new JsonObject { ["event"] = "largeIndex", ["id"] = id, ["percent"] = 100, ["lines"] = large.Lines,
+                ["done"] = true, ["error"] = t.IsFaulted ? t.Exception!.GetBaseException().Message : null });
+        }, CancellationToken.None, TaskContinuationOptions.NotOnCanceled, TaskScheduler.FromCurrentSynchronizationContext());
+        return new JsonObject { ["id"] = id, ["encoding"] = large.Encoding, ["size"] = large.Size, ["lines"] = large.Lines };
+    }
+
+    async Task<JsonNode?> LargeLines(JsonNode msg)
+    {
+        var large = largeFiles[msg["large"]!.GetValue<int>()];
+        var (text, first, count, cut, more) = await Task.Run(() => large.ReadLines(msg["first"]!.GetValue<long>(), msg["count"]!.GetValue<int>()));
+        return new JsonObject { ["text"] = text, ["first"] = first, ["count"] = count, ["cut"] = cut, ["more"] = more, ["lines"] = large.Lines, ["done"] = large.Done };
+    }
+
+    JsonNode? LargeClose(int id)
+    {
+        if (largeFiles.Remove(id, out var large)) large.Dispose();
+        return null;
+    }
 
     // Both trees of a folder compare: the rows as the page draws them.
     static JsonNode FolderList(JsonNode msg)
@@ -1912,6 +1955,10 @@ sealed class MainForm : Form
         // Neither text nor a kind LexPen knows: its bytes, in Hex (docs/plans/executed/PLAN-hex-view.md; hexRead reads them).
         if (await Task.Run(() => HexFile.IsBinary(path)))
             return new JsonObject { ["binary"] = true, ["readOnly"] = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0 };
+        // Larger than the switch: in large-file mode, read in windows (largeOpen, largeLines), no question.
+        if (new FileInfo(path).Length is var length && length > LargeFrom)
+            return new JsonObject { ["large"] = length, ["readOnly"] = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0,
+                ["language"] = app.FileLanguage(path), ["notKind"] = LanguagePacks.BinaryOfExtension(languages, path) };
         var limit = app.OpenMaxSize;
         if (ask && limit > 0 && new FileInfo(path).Length is var size && size > limit)
             return new JsonObject { ["tooLarge"] = size, ["limit"] = limit };
@@ -2179,6 +2226,7 @@ sealed class MainForm : Form
             treeWatcher.Dispose();
             foreach (var w in fileWatchers.Values) w.Dispose();
             changeTimer.Dispose();
+            foreach (var large in largeFiles.Values) large.Dispose();
         }
         base.Dispose(disposing);
     }
