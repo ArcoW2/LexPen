@@ -1,27 +1,44 @@
 # LexPen - handoff (sessions of 2026-10-16 and 2026-10-19)
 
-## Resume here (session "LexPen", 2026-12-11)
+## Resume here (session "LexPen", 2026-12-12)
 
 Resume this conversation with `claude --resume` (session name "LexPen"); this section is enough without it.
 
-**Branch `plan-51`**, nothing pushed, the working tree clean except the untracked files that were there before
-(docs/examples, web/, plans 08/19/39/40). Latest: plan 51 step 2 built (2026-12-11): a text file larger than the
-environment variable LEXPEN_LARGE_MB (unset: off) opens read-only in large-file mode, the host's line index
-(LargeText.cs) and windows of lines in the editor (web/largefile.js). What it does, what is off, the measurements:
-docs/plans/51-PLAN-large-files.md 3.11 step 2. Earlier commits of the branch: step 1 (status bar Reading/Saving, no
-re-read after LexPen's own save, less whole-text work at open and on a tab switch), plans 60 and 61 written.
+**Two local branches with work not on main, nothing pushed** (main is at 3e60d65, pushed 2026-12-11). The working
+tree is clean except the untracked files that were there before (docs/examples, web/, plans 08/19/39/40).
 
-**Next, in this order (agreed):**
-1. Plan 51 step 3: host piece table, edits from the page, undo / redo. Step 4 then builds on largefile.js (it already
-   has the window, the strip and Go to line; left: placeholder lines while a window loads, swapping only the lines
-   that change, edits, selections beyond the window).
-2. Plan 60 has open questions waiting for your answers (background LexPen from logon and its memory; more files
-   next to the exe; a picture of the last window at a cold start). Not started.
-3. Plan 61 (CSV view sort/filter): no open questions; not started.
+- **`plan-60`** (from main; checked out now): plan 60's open questions answered (the background LexPen a setting,
+  off by default; the page's files in a pack only when a test build starts faster; no picture of the last window,
+  it could show a document's text). Step 1 built (8861738): "start" and "handover" lines in stalls.log (StartLog.cs),
+  Main's steps marked for the stall log, the watchdog started before the host. Fix in the same commit: only the exe
+  the previewer is registered with serves previews (a test or debug copy took them before; likely what blocked the
+  installed LexPen on 2026-12-11).
+- **`plan-51`**: plan 51 step 3 (0bd469e): the host's piece table, edits, undo and redo (LargeDoc.cs; largeEdit,
+  largeUndo, largeRedo), tested against the same edits on the whole text; the page does not send edits yet.
+
+**Waiting for you (plan 60, open question 1):** a published test copy measured 72 to 77 ms before Main and 105 to 121
+ms for a handover, not the 1.6 to 1.9 s the plan's steps 2 and 3 were built around (docs/plans/60-PLAN-startup-time.md
+3.1a). Install a build of `plan-60`, use it a day, then read the "start" and "handover" lines in stalls.log (State
+folder). Slow there: steps 2 and 3 (background LexPen, handover without a process start, launcher) as planned. Fast:
+they are dropped and step 4 starts with the page's own start (about 1.25 s of a 2.3 s start).
+
+**Next, otherwise:**
+1. Plan 51 step 4: the page sends edits (largefile.js has the window, the strip and Go to line; left: edits sent and
+   the window kept in step with the host, undo / redo through the host, read-only until the index is done,
+   placeholder lines while a window loads, swapping only the lines that change, selections beyond the window, copy).
+2. Plan 61 (CSV view sort/filter): no open questions; not started.
+3. Plan 62 (macro forms): open questions waiting; the macro "All occurrences of a selected Json tag to clipboard"
+   waits on its question 6 (the input statement first).
+
+**Test copies:** a copy at another exe path is a first instance of its own. Since 8861738 (plan-60 only) it no
+longer serves previews; it still runs Explorer's and the previewer's refresh, which leave entries of another exe
+alone. Stop a test copy by its process id (or close its window), never by image name.
 
 **Measuring:** tools/measure/README.md (a Release build in a work folder of its own, port 9334, Playwright). The
 test data is the capture log `D:\captures\bankcapturelogprod\20261208-1309.json` (25 MB, 3094 lines up to 168,889
 characters). Large-file mode: start the test copy with LEXPEN_LARGE_MB set; tools/measure/large.py and largeedge.py.
+Start times (plan 60): `dotnet publish src/LexPen.csproj -c Release -o <dir>\app`, `<dir>\work\small.md`, then
+tools/measure/starts.ps1 and handover.ps1 copied into `<dir>` (they read the lines from `<dir>\data\State\stalls.log`).
 
 ## 0. Current state (2026-10-19)
 
