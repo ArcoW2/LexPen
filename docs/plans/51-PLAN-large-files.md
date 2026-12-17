@@ -3,7 +3,8 @@
 Status: draft 2026-12-08, revised 2026-12-09 (three times); in progress on the branch `plan-51`: step 1 measured
 and the whole-text work at open and on a tab switch cut back (3.1, 3.4a); the status bar's progress built for
 reading and saving. Step 2 built 2026-12-11 (3.11): a large file scrolls read-only in a window of lines, behind the
-switch LEXPEN_LARGE_MB. The number in the file name is the priority; rename to reorder.
+switch LEXPEN_LARGE_MB. Step 3 built 2026-12-11: the host's piece table, edits, undo and redo (the page does not send
+edits yet: step 4). The number in the file name is the priority; rename to reorder.
 
 ## 1. What this is about
 
@@ -102,12 +103,16 @@ view is in the page. Features that need the whole text in the page are off in th
 - **The original**: the file, opened for reading (shared, so another program can still write it and LexPen can
   rename it at a save) and kept open for the life of the tab.
 - **Piece table**: a list of pieces, each a range in a source: the original (or its copy, from the first edit:
-  3.8), an earlier original kept after a save (3.7), or the add buffer (the text typed, pasted, replaced). An edit splits a piece and inserts or drops
-  pieces; nothing is copied. The pieces in a balanced tree keyed by length (and line count), so finding the piece
-  at an offset or line stays fast with many edits.
-- **Offsets in bytes or in characters**: the page works in lines and characters, the file in bytes. Per piece both
-  are kept: byte length and character length, and the number of line ends in it. Fixed-width encodings (ANSI,
-  UTF-16) map directly; UTF-8 needs the decoded length per piece, worked out when the piece is made.
+  3.8), an earlier original kept after a save (3.7), or the add buffer (the text typed, pasted, replaced). An edit
+  splits a piece and inserts or drops pieces. The pieces are kept in blocks of up to 512, each block with its count
+  of line ends, so finding the piece of a line goes by block, then within one block, and an edit changes one block
+  or a few.
+- **Lines and characters, not bytes**: the page works in lines and characters, the file in bytes. A piece of the
+  original is cut only at line starts, so it is always whole lines and the line index (below) finds any line in it
+  by its byte offset. A line of the original that is edited is first copied into the add buffer as text (once:
+  the next edit of it finds it there), and edited there; the add buffer holds characters, so its pieces are cut
+  anywhere. So no character offset in a line ever has to be turned into a byte offset in the file, in any encoding.
+  The price: the first edit of a very long line copies that whole line into memory.
 - **Line index**: a background scan of the original records the byte offset of every Nth line start (a checkpoint),
   not every line, so its memory stays small; a line between checkpoints is found by scanning from the one before.
   Until the scan is done, the line count shows as "at least n" and the scroll bar grows; going to the end works at
@@ -116,7 +121,11 @@ view is in the page. Features that need the whole text in the page are off in th
   own, cut on a line boundary, so a UTF-8 sequence or a CRLF is never split. Mixed line ends are kept as they are.
 - **Undo / redo**: in the host, as a list of piece-table changes (each one cheap: it records the pieces replaced).
   Ctrl+Z in the page asks the host, which sends the changed window back. Grouping of typing into one undo step as
-  the editor does now. The history is kept across saves (3.7).
+  the editor does now: the page says when an edit joins the one before. The history is kept across saves (3.7).
+- **Editing waits for the line index**: the piece table needs the line count of the original, so an edit before the
+  index is done is refused (the page will say so and stay read-only until then).
+- **One request at a time**: every read and edit of a document runs in one queue in the host, in the order the page
+  sent them, off the UI thread.
 
 ### 3.4 The page: a window of lines
 
@@ -273,6 +282,20 @@ Each item is a candidate for a later step; the order is your call.
    is CodeMirror taking in the new window whole (setValue) and the long-line marks placed again; swapping only the
    lines that change is for step 4.
 3. Host: piece table, edits from the page, undo / redo.
+   **Built 2026-12-11** (LargeDoc.cs), as 3.3 describes. The host answers largeEdit (from and to as line and
+   character, the text with the line ends it is to have in the file, join with the edit before), largeUndo and
+   largeRedo; the page does not send them yet (step 4), so a large file stays read-only on screen. The file is now
+   kept open for reading (one handle, a read at a time). Changed (the text differs from the file) goes back to
+   false when every edit is undone; saving, which moves the point it compares with, is step 7. Not handled: a lone
+   CR at the end of one piece and an LF at the start of the next count as two line ends (the editor sees one); it
+   can only happen in a file with lone CRs as line ends next to LFs. Tested (LargeDocTests): random edits (typing,
+   deleting within and over lines, line ends in the text) in UTF-8, UTF-8 with BOM, UTF-16 LE / BE and ANSI, with
+   LF, CR LF, mixed and CR line ends, checked after each batch against the same edits on the whole text (the text,
+   the line count, windows from random lines), then undone one by one back to the file and redone to the end;
+   typing joined into one undo step and kept to a few pieces; an edit after an undo dropping the redo; everything
+   deleted and typed again, and an empty file; more pieces than one block; a line longer than a window cut after an
+   edit; the queue keeping the order. Measured in the tests: 1500 single-character edits spread over a 4000-line file
+   (4864 pieces) took 370 ms in all, the whole text read back 174 ms.
 4. Page: the window, the separate scroll bar, edits sent, selections beyond the window, copy.
 5. Colouring in a worker with kept states.
 6. Find, replace, replace all.

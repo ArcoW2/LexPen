@@ -4,10 +4,11 @@
 
 Resume this conversation with `claude --resume` (session name "LexPen"); this section is enough without it.
 
-**Two local branches with work not on main, nothing pushed** (main is at 3e60d65, pushed 2026-12-11). The working
-tree is clean except the untracked files that were there before (docs/examples, web/, plans 08/19/39/40).
+**Both branches merged into main and pushed (2026-12-17)**. The working tree is clean except the untracked files
+that were there before (docs/examples, web/, plans 08/19/39/40). Also on 2026-12-17: Ctrl-drag of a panel docks
+nowhere, as Shift-drag.
 
-- **`plan-60`** (from main; checked out now): plan 60's open questions answered (the background LexPen a setting,
+- **`plan-60`**: plan 60's open questions answered (the background LexPen a setting,
   off by default; the page's files in a pack only when a test build starts faster; no picture of the last window,
   it could show a document's text). Step 1 built (8861738): "start" and "handover" lines in stalls.log (StartLog.cs),
   Main's steps marked for the stall log, the watchdog started before the host. Fix in the same commit: only the exe
