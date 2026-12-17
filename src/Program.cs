@@ -12,6 +12,7 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        StartLog.Mark("to Main");
         ApplicationConfiguration.Initialize();
         // --delete-backups (Explorer's Delete .bak file / Delete all .bak files, plan 33): a file's backup, or every backup
         // in a folder and below it, to the Recycle Bin; no question, no window.
@@ -68,19 +69,34 @@ static class Program
         // The first LexPen process moves an older data folder layout over, before any window or browser starts.
         if (owner) DataFolder.Migrate(AppHost.DataDir);
         if (owner) MacroStore.MigrateLast(AppHost.DataDir);   // the last recording of before: a Macro N (plan 36)
-        var app = new AppHost();
-        // The UI thread's stalls (every window shares it), in stalls.log; a control of its own to ask the thread for a beat.
+        // The UI thread's stalls (every window shares it), in stalls.log; a control of its own to ask the thread for a
+        // beat. Started before the rest of the start, so a slow start is logged with the step it was in
+        // (docs/plans/60-PLAN-startup-time.md 3.7).
         var beat = new Control();
         _ = beat.Handle;   // its window handle: BeginInvoke needs one
         StallLog.Start(beat, DataFolder.StatePath(AppHost.DataDir, "stalls.log"));
-        app.WatchSettings();
-        app.WatchThemes();
-        app.WatchLanguages();
-        app.WatchMacros();
-        if (owner) app.RefreshExplorerMenu();   // a new version over the old one: Explorer's entries its way
-        if (owner) app.RefreshPreviewer();   // the preview handler: its class and the extensions it shows
-        if (embedding) app.EndWhenIdle();   // ends a while after the last preview, unless a window opens
-        else app.Launch(paths, shift, compare, view, edit);
+        StartLog.Mark("before the host");
+        AppHost app;
+        using (StallLog.Doing("starting: the settings")) app = new AppHost();
+        StartLog.Mark("settings");
+        using (StallLog.Doing("starting: the settings watched")) app.WatchSettings();
+        using (StallLog.Doing("starting: the themes")) app.WatchThemes();
+        StartLog.Mark("themes");
+        using (StallLog.Doing("starting: the language packs")) app.WatchLanguages();
+        StartLog.Mark("language packs");
+        using (StallLog.Doing("starting: the macros")) app.WatchMacros();
+        using (StallLog.Doing("starting: Explorer's entries and the previewer registered"))
+        {
+            if (owner) app.RefreshExplorerMenu();   // a new version over the old one: Explorer's entries its way
+            if (owner) app.RefreshPreviewer();   // the preview handler: its class and the extensions it shows
+        }
+        StartLog.Mark("macros, registered");
+        using (StallLog.Doing("starting: the first window"))
+        {
+            if (embedding) app.EndWhenIdle();   // ends a while after the last preview, unless a window opens
+            else app.Launch(paths, shift, compare, view, edit);
+        }
+        StartLog.Mark("window");
         if (owner) app.Listen(name);
         if (owner) Previewer.Serve(app);   // hosts' previews come to this LexPen
         Application.EnterThreadModal += ShowPointer;
@@ -142,6 +158,8 @@ static class Program
                 ["compare"] = compare,
                 ["view"] = view,
                 ["edit"] = edit,
+                // When this launch started: the running LexPen logs the time to the files shown (StartLog).
+                ["started"] = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o"),
             };
             client.Write(Encoding.UTF8.GetBytes(msg.ToJsonString() + "\n"));
             using var reader = new StreamReader(client);

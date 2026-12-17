@@ -946,6 +946,7 @@ sealed class AppHost : ApplicationContext
 #else
             SetSetting("previewerOff", false, null);
             Previewer.Register(Environment.ProcessPath ?? Application.ExecutablePath, PreviewExtensions);
+            Previewer.Serve(this);   // registered with this exe now: its previews come here (served only then)
 #endif
         }
         var all = how == "all";
@@ -1376,6 +1377,22 @@ sealed class AppHost : ApplicationContext
 
     // ---------- Other launches ----------
 
+    // When the last launch handed over started (its process's start, UTC), until a window shows its files
+    // (HandoverShown): the time logged (StartLog).
+    DateTime? handover;
+
+    /// <summary>A window shows the files of a launch: a new window its first layout, a window open already the files
+    /// it was sent (the page's "opened"). The start's line for the first window, a handover's for a later one.</summary>
+    public void HandoverShown(MainForm w, bool newWindow)
+    {
+        if (newWindow) StartLog.Shown(w.IsPreviewer ? "the first preview" : "the first window");
+        if (handover is DateTime started)
+        {
+            handover = null;
+            StartLog.HandedOver(started, newWindow ? "a new window" : "a window open already");
+        }
+    }
+
     /// <summary>Answers later launches (see Program.Send). Runs on the UI thread between messages.</summary>
     public async void Listen(string pipeName)
     {
@@ -1391,6 +1408,8 @@ sealed class AppHost : ApplicationContext
                 await using var writer = new StreamWriter(server, leaveOpen: true) { AutoFlush = true };
                 await writer.WriteLineAsync("ok");
                 var paths = msg["paths"]?.AsArray().Select(p => p!.GetValue<string>()).ToList() ?? [];
+                handover = DateTime.TryParse(msg["started"]?.GetValue<string>(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var started)
+                    ? started : null;
                 Launch(paths, msg["shift"]?.GetValue<bool>() == true, msg["compare"]?.GetValue<bool>() == true, msg["view"]?.GetValue<bool>() == true,
                     msg["edit"]?.GetValue<bool>() == true);
             }

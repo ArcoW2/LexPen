@@ -462,14 +462,14 @@ function dragDockTab(e, id, click) {
       dragging = true;
       cover.style.cursor = 'grabbing';
     }
-    to = ev.shiftKey ? null : dockDropAt(ev.clientX, ev.clientY, id);
+    to = ev.shiftKey || ev.ctrlKey ? null : dockDropAt(ev.clientX, ev.clientY, id);
     showDropPlace(to);
   };
-  const up = ev => { if (ev.shiftKey) to = null; finish(true); };
+  const up = ev => { if (ev.shiftKey || ev.ctrlKey) to = null; finish(true); };
   let last = null;
   const at = ev => { last = ev; };
   const key = ev => {
-    if (ev.key === 'Shift' && dragging && last) { to = ev.type === 'keydown' ? null : dockDropAt(last.clientX, last.clientY, id); return showDropPlace(to); }
+    if ((ev.key === 'Shift' || ev.key === 'Control') && dragging && last) { to = ev.shiftKey || ev.ctrlKey ? null : dockDropAt(last.clientX, last.clientY, id); return showDropPlace(to); }
     if (ev.type !== 'keydown' || ev.key !== 'Escape') return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -483,12 +483,12 @@ function dragDockTab(e, id, click) {
 }
 
 // A floating pane's window moved by its title bar (PaneForm.cs): over this window the place under the cursor lights
-// up; let go there, it docks there. Shift held (DockMoves.cs: `shift`): no place, it stays floating where it is.
+// up; let go there, it docks there. Shift or Ctrl held (DockMoves.cs: `noDock`): no place, it stays floating where it is.
 const dockByHost = pane => dockPanes.has(pane) ? pane : [...dockPanes].find(([, d]) => d.hostId === pane)?.[0];
-function onPaneMoving({ pane, at, shift }) { const id = dockByHost(pane); if (id) showDropPlace(shift ? null : dockDropAt(at[0], at[1], id)); }
-function onPaneMoved({ pane, at, shift }) {
+function onPaneMoving({ pane, at, noDock }) { const id = dockByHost(pane); if (id) showDropPlace(noDock ? null : dockDropAt(at[0], at[1], id)); }
+function onPaneMoved({ pane, at, noDock }) {
   showDropPlace(null);
-  const id = !shift && dockByHost(pane), to = id && dockDropAt(at[0], at[1], id);
+  const id = !noDock && dockByHost(pane), to = id && dockDropAt(at[0], at[1], id);
   if (to) dockMove(id, to);
 }
 
