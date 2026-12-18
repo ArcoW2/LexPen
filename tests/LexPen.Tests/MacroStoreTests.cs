@@ -103,6 +103,28 @@ public class MacroStoreTests : IDisposable
         Assert.Equal(["Saved"], MacroStore.List(dir));
     }
 
+    // Hidden (Manage's checkbox): macros\hidden.json, by name; still listed (F1, keys), follows a rename, gone with a delete.
+    [Fact]
+    public void AHiddenMacroIsKeptHiddenThroughARenameAndForgottenWhenDeleted()
+    {
+        MacroStore.Write(dir, "tidy", "x");
+        MacroStore.Write(dir, "Collect: all", "x");
+        Assert.Empty(MacroStore.Hidden(dir));
+        MacroStore.SetHidden(dir, "tidy", true);
+        MacroStore.SetHidden(dir, "Collect: all", true);
+        MacroStore.SetHidden(dir, "Collect: all", false);
+        Assert.Equal(["tidy"], MacroStore.Hidden(dir));
+        Assert.Equal(["Collect: all", "tidy"], MacroStore.List(dir));   // every macro still listed
+        Assert.Null(MacroStore.Rename(dir, "tidy", "Tidy up"));
+        Assert.Equal(["Tidy up"], MacroStore.Hidden(dir));
+        // As AppHost.Rename does it for a file renamed: the macro's file under its encoded name.
+        MacroStore.Renamed(dir, Path.Combine(dir, "macros", "Tidy up.lpm"), Path.Combine(dir, "macros", "a%3Ab.lpm"));
+        Assert.Equal(["a:b"], MacroStore.Hidden(dir));
+        MacroStore.Delete(dir, "a:b");
+        Assert.Empty(MacroStore.Hidden(dir));
+        Assert.False(File.Exists(Path.Combine(dir, "macros", "hidden.json")));   // none hidden: no file
+    }
+
     // A recording is a macro of its own: Macro N, the lowest number free (plan 36).
     [Fact]
     public void RecordingsNumberedLowestFree()

@@ -18,6 +18,9 @@
   .mp-row.mp-on { background: var(--active); }
   .mp-list:focus .mp-row.mp-on { box-shadow: inset 0 0 0 1px var(--accent); }
   .mp-keys { color: var(--fg-dim); }
+  /* Its checkbox: shown in the drop-down and the menus or not; one left out is dimmed. */
+  .mp-show { margin: 0 6px 0 0; vertical-align: middle; }
+  .mp-hidden .mp-name { opacity: .55; }
   /* The chosen macro's note (its ## lines) under the list; the bar above it drags its height. */
   .mp-split { flex: none; height: 6px; margin: -5px 0 -3px; cursor: row-resize; }
   .mp-split::after { content: ""; display: block; height: 2px; margin: 2px 40%; border-radius: 1px; background: var(--border); }

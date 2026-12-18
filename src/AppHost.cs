@@ -966,6 +966,13 @@ sealed class AppHost : ApplicationContext
             foreach (var w in windows) w.Post(new JsonObject { ["event"] = "macros" });
         };
     }
+
+    /// <summary>A macro hidden or shown (macros\hidden.json; not a .lpm, so not watched): every window reads the list again.</summary>
+    public void MacrosChanged()
+    {
+        macrosTimer.Stop();
+        macrosTimer.Start();
+    }
     /// <summary>The rows of the settings window, as a main window's page describes them (actions.js).</summary>
     public JsonNode? SettingDefs { get; set; }
     readonly Dictionary<MainForm, SettingsForm> settingsWindows = [];   // per main window, at most one
@@ -2513,6 +2520,8 @@ sealed class AppHost : ApplicationContext
         // Its highlights file gone: LexPen forgets them too.
         var lph = HighlightStore.BesidePath(path);
         if (!folder && paths.Contains(lph) && !left.Contains(lph)) Highlights.Delete(path);
+        // A macro's file gone: no longer listed as hidden.
+        if (!folder && paths.Contains(path) && !left.Contains(path)) MacroStore.Renamed(DataDir, path, null);
         return left;
     }
 
@@ -2529,6 +2538,7 @@ sealed class AppHost : ApplicationContext
             throw;
         }
         Bookmarks.Rename(from, to);
+        MacroStore.Renamed(DataDir, from, to);   // a hidden macro stays hidden
         Rulers.Rename(from, to);
         Columns.Rename(from, to);
         PdfLooks.Rename(from, to);

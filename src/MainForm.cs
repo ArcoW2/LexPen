@@ -1221,6 +1221,14 @@ sealed class MainForm : Form
                 MacroStore.Delete(AppHost.DataDir, Arg("name"));
                 return null;
 
+            case "macroHidden":   // the ones left out of the drop-down and the menus, by name
+                return new JsonArray(MacroStore.Hidden(AppHost.DataDir).Select(n => (JsonNode?)n).ToArray());
+
+            case "macroSetHidden":   // Manage's checkbox; every window reads the list again
+                MacroStore.SetHidden(AppHost.DataDir, Arg("name"), msg["hidden"]?.GetValue<bool>() == true);
+                app.MacrosChanged();
+                return null;
+
             case "macroPath":   // `create`: an empty file when there is none yet (New macro, Open)
             {
                 var path = MacroStore.PathOf(AppHost.DataDir, Arg("name"));
