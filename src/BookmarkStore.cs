@@ -5,7 +5,8 @@ namespace LexPen;
 
 /// <summary>
 /// The bookmarks of every file (and draft), kept in bookmarks.json: per file a list of
-/// { n (1 to 9; 0 for an unnumbered one), line, ch, text (the line's text) }. While a file is open the
+/// { n (1 to 9; 0 for an unnumbered one), line, ch, text (the line's text), hidden (true: left out of the drop-down
+/// and the lists; absent: shown) }. While a file is open the
 /// editor keeps its bookmarks itself; this store is where they wait while it is closed. A file changed
 /// outside LexPen meanwhile gets its bookmarks back by their line text (see Resolve).
 /// </summary>
@@ -69,7 +70,9 @@ sealed class BookmarkStore
             }
             line = Math.Min(line, lines.Length - 1);
             var ch = Math.Min(Math.Max(0, (int?)mark["ch"] ?? 0), lines[line].Length);
-            result.Add(new JsonObject { ["n"] = (int?)mark["n"] ?? 0, ["line"] = line, ["ch"] = ch, ["text"] = lines[line] });
+            var placed = new JsonObject { ["n"] = (int?)mark["n"] ?? 0, ["line"] = line, ["ch"] = ch, ["text"] = lines[line] };
+            if (mark["hidden"]?.GetValueKind() == JsonValueKind.True) placed["hidden"] = true;   // left out of the lists, kept
+            result.Add(placed);
         }
         return result;
     }

@@ -2,11 +2,13 @@
 // The Macros window's page (macros.html; docs/plans/executed/PLAN-docking.md 7b, plan 36 3.3, 3.4): Manage (the stored
 // macros in a list) or one macro's window, what it shows from its window's page (macros.js: the message `macros`),
 // what is done in it going there: a button (`macro`, with the macro it acts on), another macro chosen in the list
-// (`select`), Esc (`escape`). A double click in the list plays that macro.
+// (`select`), Esc (`escape`). A double click in the list plays that macro. Each row starts with a checkbox: the macro
+// shown in the drop-down and the menus or left out of them (`shown`).
 
 const mp = { list: document.querySelector('.mp-list'), title: document.querySelector('.mp-title'), key: document.querySelector('.mp-key'), state: null, value: '' };
 const chosen = () => mp.state?.manage ? mp.value || null : mp.state?.name ?? null;
 const escapeHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const SHOW_TITLE = 'Shown in the list: on, the drop-down and the menus list it; off, it is left out of them but keeps working where it is used';
 
 // The list (Manage): a row per macro, drawn here as the Folder pane's rows are (a list box's chosen row would have the
 // browser's colours). `notify`: chosen by a click or a key, the window hears of it.
@@ -23,8 +25,18 @@ paneHandlers.macros = m => {
   document.body.toggleAttribute('data-manage', m.manage);
   if (m.manage) {
     const keep = mp.value;
-    mp.list.innerHTML = m.names.map(n => `<div class="mp-row" role="option" data-name="${escapeHtml(n.name)}" title="${escapeHtml(n.name)}">` +
-      `${escapeHtml(n.name)}${n.keys ? ` <span class="mp-keys">(${escapeHtml(n.keys)})</span>` : ''}</div>`).join('');
+    mp.list.innerHTML = m.names.map(n => `<div class="mp-row${n.hidden ? ' mp-hidden' : ''}" role="option" data-name="${escapeHtml(n.name)}" title="${escapeHtml(n.name)}">` +
+      `<input type="checkbox" class="mp-show"${n.hidden ? '' : ' checked'} title="${SHOW_TITLE}">` +
+      `<span class="mp-name">${escapeHtml(n.name)}</span>${n.keys ? ` <span class="mp-keys">(${escapeHtml(n.keys)})</span>` : ''}</div>`).join('');
+    // Its checkbox: only the box (the row is not chosen, a double click does not play); stored at once.
+    for (const box of mp.list.querySelectorAll('.mp-show')) {
+      for (const type of ['mousedown', 'click', 'dblclick']) box.addEventListener(type, e => e.stopPropagation());
+      box.addEventListener('change', () => {
+        const row = box.closest('.mp-row');
+        row.classList.toggle('mp-hidden', !box.checked);
+        toWindow({ kind: 'shown', name: row.dataset.name, shown: box.checked });
+      });
+    }
     choose(m.names.some(n => n.name === m.selected) ? m.selected : m.names.some(n => n.name === keep) ? keep : m.names[0]?.name ?? '', false);
   }
   mp.title.textContent = m.title;

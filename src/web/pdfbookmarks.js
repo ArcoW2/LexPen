@@ -27,7 +27,7 @@ const pdfMarkOrder = (a, b) => a.page - b.page || a.offset - b.offset;
 async function pdfLoadMarks(doc) {
   if (doc.pdfMarks) return doc.pdfMarks;
   doc.pdfMarksLoading ??= host('bookmarksGet', { path: doc.path }).catch(() => []).then(list => {
-    doc.pdfMarks ??= list.filter(b => b.page >= 1).map(b => ({ n: b.n ?? 0, page: b.page, offset: b.offset ?? 0, text: b.text ?? '' })).sort(pdfMarkOrder);
+    doc.pdfMarks ??= list.filter(b => b.page >= 1).map(b => ({ n: b.n ?? 0, page: b.page, offset: b.offset ?? 0, text: b.text ?? '', ...(b.hidden ? { hidden: true } : {}) })).sort(pdfMarkOrder);
   });
   await doc.pdfMarksLoading;
   return doc.pdfMarks;
@@ -110,8 +110,9 @@ async function pdfStoreBookmark(tab, n, at) {
   const doc = tab.doc, list = await pdfLoadMarks(doc);
   at ??= await pdfWhere(tab);
   if (!at) return;
+  const hidden = list.some(b => b.n === n && b.hidden);   // stored again: still left out of the lists when it was
   doc.pdfMarks = list.filter(b => b.n !== n);
-  doc.pdfMarks.push({ n, page: at.page, offset: at.offset, text: at.text });
+  doc.pdfMarks.push({ n, page: at.page, offset: at.offset, text: at.text, ...(hidden ? { hidden: true } : {}) });
   pdfMarksChanged(doc);
 }
 
@@ -169,8 +170,15 @@ async function pdfNextBookmark(tab, dir) {
 // In the lists: its page and the start of its text.
 const pdfBookmarkText = b => `p. ${b.page}  ${String(b.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 50)}`;
 
+// A list of bookmarks without the hidden ones (the Bookmarks pane's checkbox); every one hidden: only the line saying
+// so (`none`). A text file's (bookmarks.js bookmarkGoItems) and a PDF's.
+function shownBookmarks(list) {
+  const shown = list.filter(b => !b.hidden);
+  return shown.length || !list.length ? shown : [{ label: '(none shown)', enabled: false, none: true }];
+}
+
 async function pdfBookmarkGoItems(tab) {
-  return (await pdfLoadMarks(tab.doc)).map(b => ({ label: b.n ? `Bookmark &${b.n}` : 'Bookmark', key: pdfBookmarkText(b), run: () => pdfShowMark(tab, b) }));
+  return shownBookmarks(await pdfLoadMarks(tab.doc)).map(b => b.none ? b : ({ label: b.n ? `Bookmark &${b.n}` : 'Bookmark', key: pdfBookmarkText(b), run: () => pdfShowMark(tab, b) }));
 }
 
 // Ctrl+K, L: the list at the place.

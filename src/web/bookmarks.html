@@ -18,6 +18,9 @@
   .bp-line { flex: none; min-width: 3ch; white-space: nowrap; text-align: right; color: var(--fg-dim); font-family: var(--editor-font, Consolas, monospace); }
   .bp-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--editor-font, Consolas, monospace); }
   .bp-empty { padding: 10px; color: var(--fg-dim); }
+  /* Its checkbox: shown in the lists (the drop-downs, Ctrl+K, L) or not; one left out is dimmed. */
+  .bp-show { flex: none; margin: 0; align-self: center; }
+  .bp-hidden > :not(.bp-show) { opacity: .55; }
 </style>
 </head>
 <body>

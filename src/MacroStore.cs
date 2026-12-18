@@ -3,7 +3,8 @@ namespace LexPen;
 /// <summary>
 /// The macros (docs/plans/executed/PLAN-macros.md 3.7): one file per macro in the data folder, macros\&lt;name&gt;.lpm, so a
 /// macro is edited in a LexPen tab as any file and the files can be copied. A recording is a macro of its own, "Macro N"
-/// with the lowest free number (docs/plans/executed/PLAN-macro-window.md).
+/// with the lowest free number (docs/plans/executed/PLAN-macro-window.md). The ones left out of the drop-down and the
+/// menus: macros\hidden.json (Hidden).
 /// </summary>
 static class MacroStore
 {
@@ -116,6 +117,7 @@ static class MacroStore
         var (why, source, target) = RenameFiles(dataDir, from, to);
         if (why is not null) return why;
         File.Move(source!, target!, overwrite: true);
+        Renamed(dataDir, source!, target!);
         return null;
     }
 
@@ -134,5 +136,51 @@ static class MacroStore
     public static void Delete(string dataDir, string name)
     {
         if (PathOf(dataDir, name) is string path && File.Exists(path)) File.Delete(path);
+        if (Hidden(dataDir).Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase))) SetHidden(dataDir, name, false);
+    }
+
+    // ---------- Hidden: left out of the drop-down and the menus (Manage's checkbox) ----------
+    // The names in macros\hidden.json (no file: every macro shown). A hidden macro keeps working: F1, its key, Play.
+    const string HiddenName = "hidden.json";
+    static string HiddenPath(string dataDir) => Path.Combine(Dir(dataDir), HiddenName);
+
+    /// <summary>The hidden macros, by name.</summary>
+    public static List<string> Hidden(string dataDir)
+    {
+        try { return System.Text.Json.JsonSerializer.Deserialize<List<string>>(File.ReadAllText(HiddenPath(dataDir))) ?? []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return []; }
+    }
+
+    public static void SetHidden(string dataDir, string name, bool hidden)
+    {
+        var list = Hidden(dataDir).Where(n => !string.Equals(n, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (hidden) list.Add(name);
+        var path = HiddenPath(dataDir);
+        if (list.Count == 0)
+        {
+            if (File.Exists(path)) File.Delete(path);
+            return;
+        }
+        Directory.CreateDirectory(Dir(dataDir));
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(list));
+    }
+
+    /// <summary>A file renamed (AppHost.Rename, so also Give name...) or deleted (`to` null): a hidden macro's file, its
+    /// new name hidden in its place; gone, it is no longer listed as hidden.</summary>
+    public static void Renamed(string dataDir, string from, string? to)
+    {
+        var name = MacroName(dataDir, from);
+        if (name is null || !Hidden(dataDir).Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase))) return;
+        SetHidden(dataDir, name, false);
+        if (to is not null && MacroName(dataDir, to) is string renamed) SetHidden(dataDir, renamed, true);
+    }
+
+    // The macro a file is (a .lpm in the macros folder), or null.
+    static string? MacroName(string dataDir, string path)
+    {
+        var folder = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(folder, Path.GetFullPath(Dir(dataDir)).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) return null;
+        return NameOf(Path.GetFileNameWithoutExtension(path));
     }
 }

@@ -307,11 +307,15 @@ addEventListener('keydown', e => {
 // The macros in macros\ of the data folder (MacroStore.cs), by name; a recording is one of them, "Macro N". Play plays
 // the macro played or recorded last (after a start: the one written last). A macro open in a tab plays as the tab
 // shows it, unsaved changes too.
-const macroStore = { names: [], current: null, nextRecording: null };   // nextRecording: { name }: the next recording goes to its end
+const macroStore = { names: [], hidden: new Set(), current: null, nextRecording: null };   // nextRecording: { name }: the next recording goes to its end
 const macroTitle = name => /^macro /i.test(name) ? name : `Macro ${name}`;
+// Hidden (Manage's checkbox, macros\hidden.json): left out of the drop-down and View > Macros; F1, its key and Play keep it.
+const macroHidden = name => macroStore.hidden.has(name.toLowerCase());
 
 async function loadMacroNames() {
-  macroStore.names = await host('macroList').catch(() => []);
+  const [names, hidden] = await Promise.all([host('macroList').catch(() => []), host('macroHidden').catch(() => [])]);
+  macroStore.names = names;
+  macroStore.hidden = new Set(hidden.map(n => n.toLowerCase()));
   const def = appActions.get('macroRun');
   def.variants = macroStore.names.map(n => [n]);   // F1 lists each one
   def.variantTitles = Object.fromEntries(macroStore.names.map(n => [n, 'Play macro ' + n]));
@@ -427,8 +431,8 @@ async function macroKey(name) {
 // View > Macros (filled when it opens): a click on a macro opens its window.
 async function macroMenuItems() {
   const names = await loadMacroNames(), current = await currentMacro();
-  const items = names.map(n => ({ label: n.replace(/&/g, '&&'), action: 'macro.window', params: [n], key: keyText('macroRun', n) }));
-  if (!items.length) items.push({ label: '(no macros yet)', enabled: false });
+  const items = names.filter(n => !macroHidden(n)).map(n => ({ label: n.replace(/&/g, '&&'), action: 'macro.window', params: [n], key: keyText('macroRun', n) }));
+  if (!items.length) items.push({ label: names.length ? '(none shown)' : '(no macros yet)', enabled: false });
   const recording = typeof macroRecording !== 'undefined' && macroRecording.on;
   return [...items, '-',
     { label: recording ? '&Stop recording' : '&Record', action: 'macro.record', params: [], key: keyText('macro.record') },
@@ -446,8 +450,12 @@ appAction('macro.playTimes', { title: 'Play X times...', hint: 'The macro played
 appAction('macro.playToEnd', { title: 'Play to the end of the file', hint: 'Again and again while the cursor moves on, up to the end of the file', group: 'macros',
   run: () => playStoredMacro(undefined, { times: 0 }) });
 appAction('macro.manage', { title: 'Manage macros...', hint: 'The stored macros, each with what can be done with it; a new macro or recording', group: 'macros',
-  // On the ribbon as a drop-down (ribbon.js): the stored macros, a click playing one.
-  dropDown: async () => { const names = await loadMacroNames(); return names.length ? names.map(n => ({ label: n.replace(/&/g, '&&'), action: 'macroRun', params: [n], key: keyText('macroRun', n) })) : [{ label: '(no macros yet)', enabled: false }]; },
+  // On the ribbon as a drop-down (ribbon.js): the stored macros (not the hidden ones), a click playing one.
+  dropDown: async () => {
+    const names = await loadMacroNames(), shown = names.filter(n => !macroHidden(n));
+    return shown.length ? shown.map(n => ({ label: n.replace(/&/g, '&&'), action: 'macroRun', params: [n], key: keyText('macroRun', n) }))
+      : [{ label: names.length ? '(none shown)' : '(no macros yet)', enabled: false }];
+  },
   run: () => openMacroWindow(null) });
 appAction('macro.window', { title: 'Macro...', hint: 'A macro\'s window: play it, step by step, record more onto it, edit, a name, a key, delete', group: 'macros',
   run: ([name]) => openMacroWindow(name ?? null) });
@@ -494,7 +502,7 @@ const macroWindowTitle = () => macroWindow.manage ? 'Macros' : macroWindow.name 
 function macroWindowState() {
   const name = macroWindowName(), keys = name ? keysOf('macroRun', name) : [];
   return { kind: 'macros', manage: macroWindow.manage, name: macroWindow.name, selected: name, title: macroWindowTitle(),
-    names: macroWindow.names.map(n => ({ name: n, keys: keysOf('macroRun', n).join(', ') })),
+    names: macroWindow.names.map(n => ({ name: n, keys: keysOf('macroRun', n).join(', '), hidden: macroHidden(n) })),
     keyText: !name ? 'No macros yet: New recording or New macro.' : keys.length ? `Key: ${keys.join(', ')}` : 'No key.',
     note: name && macroWindow.noteOf === name ? macroWindow.note : null };
 }
@@ -562,6 +570,11 @@ async function fromMacrosPane(m) {
     return a.remove();
   }
   if (m.kind === 'buttonMenu') return macroButtonMenu(m);
+  if (m.kind === 'shown') {   // a row's checkbox: stored at once; every window reads the list again (AppHost.MacrosChanged)
+    if (m.shown) macroStore.hidden.delete(m.name.toLowerCase()); else macroStore.hidden.add(m.name.toLowerCase());
+    macrosPane.send(macroWindowState());
+    return host('macroSetHidden', { name: m.name, hidden: !m.shown }).catch(e => toast(e.message));
+  }
   if (m.kind !== 'macro') return;
   const what = m.what, name = m.name ?? macroWindowName();
   if (what === 'new') return newMacro().then(() => fillMacroWindow());

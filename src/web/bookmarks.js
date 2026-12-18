@@ -32,8 +32,9 @@ function setMarks(doc, list) {
   doc.marks = { free: [] };
   const cmDoc = materialize(doc);
   // insertLeft: text typed at a bookmark's place (Enter at the start of its line) pushes it along.
-  for (const { n, line, ch } of list) {
+  for (const { n, line, ch, hidden } of list) {
     const marker = cmDoc.setBookmark(Pos5(line, ch), { insertLeft: true, shared: true });
+    if (hidden) marker.hidden = true;   // left out of the lists (the Bookmarks pane's checkbox), kept everywhere else
     if (n) doc.marks[n] = marker; else doc.marks.free.push(marker);
   }
   repaintBookmarks(doc);
@@ -42,13 +43,13 @@ function setMarks(doc, list) {
 const allMarkers = doc => !doc.marks ? [] : [...Object.entries(doc.marks).filter(([k]) => k !== 'free').map(([, m]) => m), ...doc.marks.free];
 const markerPos = marker => marker?.find() ?? null;
 
-// The bookmarks as a list for the host: { n, line, ch, text }, in text order.
+// The bookmarks as a list for the host: { n, line, ch, text, hidden (only when true) }, in text order.
 function bookmarkList(doc) {
   if (!doc.marks) return doc.bmList ?? [];
   const list = [];
   const add = (n, marker) => {
     const pos = markerPos(marker);
-    if (pos) list.push({ n, line: pos.line, ch: pos.ch, text: doc.cmDoc.getLine(pos.line) });
+    if (pos) list.push({ n, line: pos.line, ch: pos.ch, text: doc.cmDoc.getLine(pos.line), ...(marker.hidden ? { hidden: true } : {}) });
   };
   for (let n = 1; n <= 9; n++) add(n, doc.marks[n]);
   for (const marker of doc.marks.free) add(0, marker);
@@ -109,8 +110,10 @@ async function storeBookmark(pane, n, preview) {
   if (pane.active.doc.pdf) return pdfStoreBookmark(pane.active, n);   // a PDF: pdfbookmarks.js, as below
   const doc = pane.active.doc;
   await loadBookmarks(doc);
+  const hidden = doc.marks[n]?.hidden;   // bookmark n stored again: still left out of the lists when it was
   doc.marks[n]?.clear();
   doc.marks[n] = doc.cmDoc.setBookmark(cursorOf(pane, preview), { insertLeft: true, shared: true });
+  if (hidden) doc.marks[n].hidden = true;
   repaintBookmarks(doc);
   saveBookmarks(doc);
 }
@@ -204,12 +207,12 @@ async function showBookmarkList(pane, preview) {
 }
 
 // The document's bookmarks, each going there: the list above, and Manage bookmarks... as a drop-down on the ribbon
-// (bookmarkspane.js). No document: none.
+// (bookmarkspane.js). No document: none. The hidden ones are left out (all of them hidden: "(none shown)").
 async function bookmarkGoItems(pane = previewOrEditor()?.pane, preview = pane?.active?.mode === 'preview') {
   if (!pane?.active) return [];
   if (pane.active.doc.pdf) return pdfBookmarkGoItems(pane.active);
   await loadBookmarks(pane.active.doc);
-  return bookmarkList(pane.active.doc).map(b => ({
+  return shownBookmarks(bookmarkList(pane.active.doc)).map(b => b.none ? b : ({
     label: b.n ? `Bookmark &${b.n}` : 'Bookmark', key: bookmarkText(b), run: () => moveTo(pane, Pos5(b.line, b.ch), false, preview),
   }));
 }
