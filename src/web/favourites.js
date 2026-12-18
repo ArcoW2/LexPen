@@ -60,10 +60,10 @@ async function openFavouriteFolder(path) {
 // The current one of a kind: the file of the active tab; the folder pane's base folder.
 const currentFavourite = kind => kind === 'files' ? activeDoc()?.path : state.root || null;
 
-// File > Favourite files / Favourite folders.
+// File > Favourite files / Favourite folders. The hidden ones (Manage's checkbox) left out.
 async function favouriteItems(kind) {
   const entries = (await loadFavourites())[kind], current = currentFavourite(kind), word = FAV_WORDS[kind][0];
-  const items = entries.map(({ path, exists }) => ({
+  const items = entries.filter(e => !e.hidden).map(({ path, exists }) => ({
     label: nameOf(path) || path, plain: true, key: dirOf(path),
     title: exists ? path : `${path}\nNo longer exists; click to remove it from the list`,
     cls: exists ? '' : 'mm-missing',
@@ -96,7 +96,9 @@ async function addFavourites(kind) {
 }
 
 // ---------- Manage: a window for one list: in order, add, change, delete ----------
-const manage = { el: null, kind: 'files', list: [], at: 0, exists: new Map() };
+// hidden: the paths (lower case) left out of the menus and the drop-downs, each row's checkbox.
+const manage = { el: null, kind: 'files', list: [], at: 0, exists: new Map(), hidden: new Set() };
+const FAV_SHOW_TITLE = 'Shown in the list: on, the drop-down and the menus list it; off, it is left out of them but keeps working where it is used';
 
 function buildManage() {
   const el = manage.el = document.createElement('dialog');
@@ -110,6 +112,13 @@ function buildManage() {
     </div>`;
   document.body.append(el);
   const list = el.querySelector('.mm-fav-list');
+  // A row's checkbox: only the box (the row is not chosen); stored at once.
+  list.addEventListener('change', e => {
+    const box = e.target.closest('.mm-fav-show'), p = box && manage.list[+box.closest('[data-i]').dataset.i];
+    if (!p) return;
+    if (box.checked) manage.hidden.delete(p.toLowerCase()); else manage.hidden.add(p.toLowerCase());
+    saveManage();
+  });
   list.addEventListener('click', e => { const r = e.target.closest('[data-i]'); if (r) { manage.at = +r.dataset.i; drawManage(); } });
   list.addEventListener('dblclick', e => { if (e.target.closest('[data-i]')) manageDo('change'); });
   el.querySelector('.mm-fav-buttons').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) manageDo(b.dataset.do); });
@@ -127,7 +136,8 @@ function buildManage() {
 async function manageFavourites(kind) {
   if (!manage.el) buildManage();
   const entries = (await loadFavourites())[kind];
-  Object.assign(manage, { kind, list: entries.map(e => e.path), at: 0, exists: new Map(entries.map(e => [e.path, e.exists])) });
+  Object.assign(manage, { kind, list: entries.map(e => e.path), at: 0, exists: new Map(entries.map(e => [e.path, e.exists])),
+    hidden: new Set(entries.filter(e => e.hidden).map(e => e.path.toLowerCase())) });
   manage.el.querySelector('.mm-fav-title').textContent = kind === 'files' ? 'Favourite files' : 'Favourite folders';
   drawManage();
   manage.el.showModal();
@@ -136,19 +146,23 @@ async function manageFavourites(kind) {
 
 function drawManage() {
   const box = manage.el.querySelector('.mm-fav-list');
-  box.innerHTML = manage.list.length ? manage.list.map((p, i) =>
-    `<div class="mm-fav-row${i === manage.at ? ' mm-sel' : ''}${manage.exists.get(p) === false ? ' mm-missing' : ''}" data-i="${i}" title="${escapeHtml(p)}">` +
-    `<span class="mm-fav-name">${escapeHtml(nameOf(p) || p)}</span><span class="mm-fav-dir">${escapeHtml(dirOf(p))}</span></div>`).join('')
+  box.innerHTML = manage.list.length ? manage.list.map((p, i) => {
+    const hidden = manage.hidden.has(p.toLowerCase());
+    return `<div class="mm-fav-row${i === manage.at ? ' mm-sel' : ''}${manage.exists.get(p) === false ? ' mm-missing' : ''}${hidden ? ' mm-fav-hidden' : ''}" data-i="${i}" title="${escapeHtml(p)}">` +
+      `<input type="checkbox" class="mm-fav-show"${hidden ? '' : ' checked'} title="${FAV_SHOW_TITLE}">` +
+      `<span class="mm-fav-name">${escapeHtml(nameOf(p) || p)}</span><span class="mm-fav-dir">${escapeHtml(dirOf(p))}</span></div>`;
+  }).join('')
     : `<div class="mm-fav-none">No favourite ${FAV_WORDS[manage.kind][0]}s yet: Add... picks one.</div>`;
+  for (const cb of box.querySelectorAll('.mm-fav-show')) for (const type of ['click', 'dblclick']) cb.addEventListener(type, e => e.stopPropagation());
   box.querySelector('.mm-sel')?.scrollIntoView({ block: 'nearest' });
   const none = !manage.list.length;
   for (const b of manage.el.querySelectorAll('[data-do=up], [data-do=down], [data-do=change], [data-do=delete]')) b.disabled = none;
 }
 
-// Every change to the host at once: the whole list in its new order.
+// Every change to the host at once: the whole list in its new order, and the hidden ones in it.
 async function saveManage() {
   manage.list = [...new Map(manage.list.map(p => [p.toLowerCase(), p])).values()];
-  await host('favouriteSet', { kind: manage.kind, list: manage.list });
+  await host('favouriteSet', { kind: manage.kind, list: manage.list, hidden: manage.list.filter(p => manage.hidden.has(p.toLowerCase())) });
   favs[manage.kind] = [...manage.list];
   drawManage();
 }
@@ -182,6 +196,7 @@ async function manageDo(what) {
       const [picked] = await pickFavourites(manage.kind, list[at]);
       if (!picked) return;
       manage.exists.set(picked, true);
+      if (manage.hidden.has(list[at].toLowerCase())) manage.hidden.add(picked.toLowerCase());   // changed: still hidden
       list[at] = picked;
       return saveManage();
     }

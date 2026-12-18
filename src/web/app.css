@@ -1430,6 +1430,9 @@ body:not([data-preview-nowrap]) .mm-preview pre, .mm-preview pre.mm-long-line { 
 .mm-fav-row.mm-sel { background: var(--select); }
 .mm-fav-row.mm-missing .mm-fav-name { text-decoration: line-through; color: var(--fg-dim); }
 .mm-fav-dir { color: var(--fg-dim); font-size: calc(12px * var(--ui-scale)); overflow: hidden; text-overflow: ellipsis; }
+/* Its checkbox: shown in the menus and the drop-downs or not; one left out is dimmed. */
+.mm-fav-show { flex: none; margin: 0; align-self: center; }
+.mm-fav-row.mm-fav-hidden .mm-fav-name { opacity: .55; }
 .mm-fav-none { padding: 12px; color: var(--fg-dim); }
 .mm-fav-buttons { display: flex; gap: 6px; }
 .mm-fav-buttons button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-bar); color: var(--fg); }

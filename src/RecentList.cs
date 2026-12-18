@@ -17,6 +17,11 @@ static class RecentList
     public static List<string> Unique(IEnumerable<string> list) =>
         list.Where(p => !string.IsNullOrWhiteSpace(p)).DistinctBy(p => p.ToLowerInvariant()).ToList();
 
+    /// <summary>The paths of `list` that are among `paths` (any case), in the list's order and spelling: the hidden
+    /// favourites kept right when the list changes (a path removed, renamed, changed by Manage).</summary>
+    public static List<string> Within(IEnumerable<string> paths, List<string> list) =>
+        list.Where(p => paths.Any(h => string.Equals(h, p, StringComparison.OrdinalIgnoreCase))).ToList();
+
     public static List<string> Remove(List<string> list, string path) =>
         list.Where(p => !string.Equals(p, path, StringComparison.OrdinalIgnoreCase)).ToList();
 }

@@ -84,4 +84,7 @@ static class DataFolder
 
     public const string FavouritesName = "favourites.json";
     public const string FavouriteFoldersName = "favourite-folders.json";
+    // The favourites left out of the menus and the drop-downs (Manage's checkbox): paths, as the lists above.
+    public const string FavouritesHiddenName = "favourites-hidden.json";
+    public const string FavouriteFoldersHiddenName = "favourite-folders-hidden.json";
 }

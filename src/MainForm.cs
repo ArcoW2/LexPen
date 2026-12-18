@@ -1733,7 +1733,7 @@ sealed class MainForm : Form
                 return null;
 
             case "favouriteSet":
-                app.SetFavourites(msg["kind"]?.GetValue<string>() ?? "files", Strings(msg["list"]).ToList());
+                app.SetFavourites(msg["kind"]?.GetValue<string>() ?? "files", Strings(msg["list"]).ToList(), msg["hidden"] is null ? null : Strings(msg["hidden"]));
                 return null;
 
             case "placeImages":

@@ -29,6 +29,8 @@ sealed class AppHost : ApplicationContext
     static string SessionPath => DataFolder.StatePath(DataDir, "session.json");
     static string FavouritesPath => Path.Combine(DataDir, DataFolder.FavouritesName);
     static string FavouriteFoldersPath => Path.Combine(DataDir, DataFolder.FavouriteFoldersName);
+    static string FavouritesHiddenPath => Path.Combine(DataDir, DataFolder.FavouritesHiddenName);
+    static string FavouriteFoldersHiddenPath => Path.Combine(DataDir, DataFolder.FavouriteFoldersHiddenName);
     // Settings that were kept in the page's storage go to settings.json once; this file says it happened.
     static string PageSettingsMovedPath => Path.Combine(DataFolder.StateDir(DataDir), "page-settings-moved");
     // The layout values the page kept in its storage go to defaultLayout in settings.json once; this file says it happened.
@@ -59,6 +61,9 @@ sealed class AppHost : ApplicationContext
     public AppState State { get; } = LoadState();
     List<string> favourites = LoadFavourites(FavouritesPath);
     List<string> favouriteFolders = LoadFavourites(FavouriteFoldersPath);
+    // The favourites left out of the menus and the drop-downs (Manage's checkbox); always among the lists above.
+    List<string> favouritesHidden = LoadFavourites(FavouritesHiddenPath);
+    List<string> favouriteFoldersHidden = LoadFavourites(FavouriteFoldersHiddenPath);
     public DraftStore Drafts { get; } = new(DataFolder.StatePath(DataDir, "Drafts"));
     public ClipboardStore Clipboards { get; } = new(DataFolder.StatePath(DataDir, "clipboards.json"));
     public BookmarkStore Bookmarks { get; } = new(DataFolder.StatePath(DataDir, "bookmarks.json"));
@@ -2430,18 +2435,22 @@ sealed class AppHost : ApplicationContext
     // ---------- Recent lists (the File menu), shared by all windows ----------
 
     /// <summary>files | folders | closed, newest first; favourites in the order they were added. Each with
-    /// whether it still exists.</summary>
+    /// whether it still exists; a hidden favourite with hidden: true.</summary>
     public JsonObject Recent()
     {
-        JsonArray Entries(List<string> list, bool folders) => new(list.Select(p => (JsonNode?)new JsonObject
-            { ["path"] = p, ["exists"] = folders ? Directory.Exists(p) : File.Exists(p) }).ToArray());
+        JsonArray Entries(List<string> list, bool folders, List<string>? hidden = null) => new(list.Select(p =>
+        {
+            var entry = new JsonObject { ["path"] = p, ["exists"] = folders ? Directory.Exists(p) : File.Exists(p) };
+            if (hidden is not null && RecentList.Within(hidden, [p]).Count > 0) entry["hidden"] = true;
+            return (JsonNode?)entry;
+        }).ToArray());
         return new JsonObject
         {
             ["files"] = Entries(State.RecentFiles, false),
             ["folders"] = Entries(State.RecentFolders, true),
             ["closed"] = Entries(State.ClosedFiles, false),
-            ["favourites"] = Entries(favourites, false),
-            ["favouriteFolders"] = Entries(favouriteFolders, true),
+            ["favourites"] = Entries(favourites, false, favouritesHidden),
+            ["favouriteFolders"] = Entries(favouriteFolders, true, favouriteFoldersHidden),
         };
     }
 
@@ -2476,12 +2485,21 @@ sealed class AppHost : ApplicationContext
 
     List<string> Favourites(string kind) => kind == "folders" ? favouriteFolders : favourites;
 
-    public void SetFavourites(string kind, List<string> list)
+    /// <summary>The list in its new order; `hidden`: the ones left out of the menus (Manage), else the hidden ones of
+    /// before that are still in it.</summary>
+    public void SetFavourites(string kind, List<string> list, IEnumerable<string>? hidden = null)
     {
         list = RecentList.Unique(list);
-        if (kind == "folders") favouriteFolders = list; else favourites = list;
+        var folders = kind == "folders";
+        var left = RecentList.Within(hidden ?? (folders ? favouriteFoldersHidden : favouritesHidden), list);
+        if (folders) (favouriteFolders, favouriteFoldersHidden) = (list, left);
+        else (favourites, favouritesHidden) = (list, left);
         Directory.CreateDirectory(DataDir);
-        File.WriteAllText(kind == "folders" ? FavouriteFoldersPath : FavouritesPath, JsonSerializer.Serialize(list));
+        File.WriteAllText(folders ? FavouriteFoldersPath : FavouritesPath, JsonSerializer.Serialize(list));
+        // None hidden: no file (every favourite shown).
+        var hiddenPath = folders ? FavouriteFoldersHiddenPath : FavouritesHiddenPath;
+        if (left.Count > 0) File.WriteAllText(hiddenPath, JsonSerializer.Serialize(left));
+        else if (File.Exists(hiddenPath)) File.Delete(hiddenPath);
     }
 
     // ---------- Rename (docs/plans/executed/PLAN-rename.md) ----------
@@ -2552,8 +2570,8 @@ sealed class AppHost : ApplicationContext
         State.RecentFolders = FileRename.Renamed(State.RecentFolders, from, to);
         State.ClosedFiles = FileRename.Renamed(State.ClosedFiles, from, to);
         SaveState();
-        SetFavourites("files", FileRename.Renamed(favourites, from, to));
-        SetFavourites("folders", FileRename.Renamed(favouriteFolders, from, to));
+        SetFavourites("files", FileRename.Renamed(favourites, from, to), FileRename.Renamed(favouritesHidden, from, to));
+        SetFavourites("folders", FileRename.Renamed(favouriteFolders, from, to), FileRename.Renamed(favouriteFoldersHidden, from, to));
         foreach (var key in locks.Keys.ToList())
             if (FileRename.Renamed(key, from, to) is string renamed)
             {
