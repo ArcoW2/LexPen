@@ -18,11 +18,31 @@ function bmState(id) {
   const { doc } = bmServed(id);
   if (doc?.pdf) {   // a PDF's: each with its page (pdfbookmarks.js); loaded first the first time
     if (!doc.pdfMarks) pdfLoadMarks(doc).then(tellBookmarksPanes);
-    return { kind: 'bookmarks', name: docName(doc), list: (doc.pdfMarks ?? []).map(b => ({ n: b.n, page: b.page, offset: b.offset, text: String(b.text ?? '').replace(/\s+/g, ' ').slice(0, 300) })) };
+    return { kind: 'bookmarks', name: docName(doc), list: (doc.pdfMarks ?? []).map(b => ({ n: b.n, page: b.page, offset: b.offset, text: String(b.text ?? '').replace(/\s+/g, ' ').slice(0, 300), hidden: !!b.hidden })) };
   }
   const list = doc && typeof bookmarkList === 'function' ? bookmarkList(doc) : doc?.bmList ?? [];
   return { kind: 'bookmarks', name: doc ? docName(doc) : null,
-    list: list.map(b => ({ n: b.n, line: b.line, ch: b.ch, text: String(b.text ?? '').slice(0, 300) })) };
+    list: list.map(b => ({ n: b.n, line: b.line, ch: b.ch, text: String(b.text ?? '').slice(0, 300), hidden: !!b.hidden })) };
+}
+
+// A bookmark's checkbox in the pane (`shown`): off, it is left out of the lists (the drop-downs, Ctrl+K, L); stored at
+// once. The one by its number, an unnumbered one by its place.
+async function showBookmarkInList(pane, m) {
+  const doc = pane?.active?.doc;
+  if (!doc) return;
+  if (doc.pdf) {
+    const b = (await pdfLoadMarks(doc)).find(b => b.n === m.n && (m.n || (b.page === m.page && b.offset === m.offset)));
+    if (!b) return;
+    if (m.shown) delete b.hidden; else b.hidden = true;
+    return pdfMarksChanged(doc);   // pdfbookmarks.js
+  }
+  if (typeof loadBookmarks !== 'function') return;
+  await loadBookmarks(doc);
+  const marker = m.n ? doc.marks[m.n] : doc.marks.free.find(k => { const pos = markerPos(k); return pos?.line === m.line && pos.ch === m.ch; });
+  if (!marker) return;
+  if (m.shown) delete marker.hidden; else marker.hidden = true;
+  tellBookmarksPanes();
+  saveBookmarks(doc);   // bookmarks.js
 }
 
 function bmChannel(id) {
@@ -47,6 +67,7 @@ function tellBookmarksPanes() {
 function fromBookmarksPane(id, m) {
   const { pane } = bmServed(id);
   if (m.kind === 'escape') return events.toolEscape({ pane: pane?.index });   // that pane active, its document the keys (app.js)
+  if (m.kind === 'shown') return showBookmarkInList(pane, m);
   if (m.kind !== 'go' || !pane?.active) return;
   setActivePane(pane.index);
   if (m.page) return pane.active.doc.pdf && pdfShowMark(pane.active, m);   // a PDF's (pdfbookmarks.js)

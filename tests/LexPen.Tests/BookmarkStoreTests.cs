@@ -71,6 +71,20 @@ public class BookmarkStoreTests : IDisposable
         Assert.Equal("3:1:1", Place(resolved[0]));
     }
 
+    // ---------- Hidden: left out of the lists, kept (the Bookmarks pane's checkbox) ----------
+    [Fact]
+    public void AHiddenBookmarkStaysHiddenAfterARestartAndAResolve()
+    {
+        var hidden = Mark(2, 1, 0, "beta");
+        hidden["hidden"] = true;
+        var store = new BookmarkStore(FilePath);
+        store.Set("c:\\a.md", [Mark(1, 0, 0, "alpha"), hidden]);
+        var resolved = BookmarkStore.Resolve(new BookmarkStore(FilePath).Get("c:\\a.md"), "new\nalpha\nbeta");
+        Assert.Equal("1:1:0|2:2:0", string.Join("|", resolved.Select(Place)));
+        Assert.Null(resolved[0]!["hidden"]);   // a shown one gets no field
+        Assert.True((bool)resolved[1]!["hidden"]!);
+    }
+
     // ---------- A PDF's (web/pdfbookmarks.js; docs/plans/executed/PLAN-pdf-bookmarks.md) ----------
     static JsonObject PdfMark(int n, int page, int offset, string text) => new() { ["n"] = n, ["page"] = page, ["offset"] = offset, ["text"] = text };
 
@@ -111,4 +125,27 @@ public class BookmarkStoreTests : IDisposable
     [Fact]
     public void OfTwoPagesWithItsTextTheNearestWins()
         => Assert.Equal("2:4:0 changed", ResolvePdf("[{ n: 2, page: 5, offset: 0, text: 'Index' }]", "['Index', 'x', 'x', 'Index', 'x', 'x']"));
+
+    // pdfLoadMarks and pdfBookmarkGoItems under Jint, the stored list from a stand-in host: the labels of the drop-down.
+    static string PdfGoItems(string stored)
+    {
+        var engine = new Jint.Engine();
+        engine.Execute(PdfModel);
+        engine.Execute($$"""
+            var out = 'pending';
+            const host = () => Promise.resolve({{stored}});
+            const doc = { path: 'c:\\r.pdf' };
+            pdfBookmarkGoItems({ doc }).then(items => { out = items.map(i => i.label + (i.enabled === false ? ' off' : '')).join('|') + ' / ' + doc.pdfMarks.map(b => b.n + (b.hidden ? 'h' : '')).join(','); });
+            """);
+        engine.Advanced.ProcessTasks();
+        return engine.Evaluate("out").ToString();
+    }
+
+    [Fact]
+    public void AHiddenPdfBookmarkIsKeptButLeftOutOfTheDropDown()
+        => Assert.Equal("Bookmark &1 / 1,2h", PdfGoItems("[{ n: 1, page: 1, offset: 0, text: 'a' }, { n: 2, page: 2, offset: 0, text: 'b', hidden: true }]"));
+
+    [Fact]
+    public void EveryPdfBookmarkHiddenLeavesTheNoneShownLine()
+        => Assert.Equal("(none shown) off / 2h", PdfGoItems("[{ n: 2, page: 2, offset: 0, text: 'b', hidden: true }]"));
 }
